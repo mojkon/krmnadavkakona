@@ -1,0 +1,30 @@
+{
+ "id": "/krmnadavkakona/",
+ "name": "Môj kôň – kŕmna dávka",
+ "short_name": "Môj kôň",
+ "description": "Kŕmna dávka, denník a stajňa pre tvojho koňa.",
+ "lang": "sk",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#e6efec",
+ "theme_color": "#e6efec",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maska.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
