@@ -321,7 +321,7 @@ const sample=()=>({id:uid('h'),name:'Ukážkový kôň',born:new Date().getFullY
 ration:[['seno',4000,4000,4000],['lucerna',0,200,250],['rezky',0,0,200],['otruby',0,0,250],['minvin',0,0,35],['msm',0,0,50]].map(([pid,...m])=>({pid,m}))});
 
 /* ===== STAV A SPOJENIE ===== */
-const S={got:{},box:{},ver:'',offers:{},gone:{},user:null,horses:[],products:[],entries:[],photos:[],foreign:{},users:[],log:[],top:{week:[],all:[]},champ:null,rem:{},mail:false,player:null,ideas:[],msgs:[],conn:{code:'',in:[],out:[],blocked:[]},groups:[],gid:null,url:'',reports:0,hid:null,tab:'eval'};
+const S={rts:null,got:{},box:{},ver:'',offers:{},gone:{},user:null,horses:[],products:[],entries:[],photos:[],foreign:{},users:[],log:[],top:{week:[],all:[]},champ:null,rem:{},mail:false,player:null,ideas:[],msgs:[],conn:{code:'',in:[],out:[],blocked:[]},groups:[],gid:null,url:'',reports:0,hid:null,tab:'eval'};
 const $=s=>document.querySelector(s),app=$('#app'),dlg=$('#dlg');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const mem={};
@@ -356,7 +356,9 @@ const msgOf=e=>String(e&&e.message||e).replace(/^(\w*Error: )+/,'');
 async function call(action,data){
   if(['offer','offerstate','save','delete'].includes(action)&&(!data||!data.kind||data.kind!=='entry'))offC=null;
   if(!LIVE)return demoApi(action,data||{});
-  try{return await run('api',store.get('token'),action,data)}
+  try{const kind=TELL[action],before=kind?sides(action,data||{}):[],r=await run('api',store.get('token'),action,data);
+    if(kind){if(r&&r.rts)S.rts=r.rts;tell(kind,[...before,...(r&&r.conn?[...r.conn.out,...(r.users||[]).filter(u=>action==='connect'&&u.c)].map(x=>x.uid):[]),...(r&&r.groups&&action==='gnew'?(data.uids||[]):[])])}
+    return r}
   catch(e){if(msgOf(e).includes('PRIHLASENIE')){store.set('token',null);snapDel();S.user=null;login('Prihlásenie vypršalo, prihlás sa znova.');throw new Error('Prihlás sa znova.')}if(msgOf(e).includes('Neznáma akcia'))throw new Error('Na serveri je ešte starý Code.gs. Správca ho musí vymeniť a nasadiť novú verziu.');throw e}
 }
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)}
@@ -366,7 +368,7 @@ let queue=Promise.resolve(),pending=0;
 addEventListener('beforeunload',e=>{if(LIVE&&pending)e.preventDefault()});
 const strip=o=>Object.fromEntries(Object.entries(o).filter(([k])=>k[0]!=='_'));
 /* ===== ZÁLOHA V TELEFÓNE: posledný stav, aby sa appka otvorila hneď a dala sa čítať aj bez signálu ===== */
-const DATA=['user','users','conn','groups','champ','url','reports','rem','mail','horses','products','foreign','offers','gone','entries','photos','log','player','top'];
+const DATA=['user','users','conn','groups','champ','url','reports','rem','mail','horses','products','foreign','offers','gone','entries','photos','log','player','top','rts'];
 let dbP=null,snapT=null,fresh=true,dirty=false,snapAt=0;
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const r=indexedDB.open('mojkon',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(new Error('db'))}));
 const kv=(m,f)=>db().then(d=>new Promise((ok,no)=>{const t=d.transaction('kv',m),r=f(t.objectStore('kv'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)}));
@@ -384,7 +386,7 @@ function take(D){
   const{chats,ver,...r}=D;Object.assign(S,r);if(ver)S.ver=ver;
   if(chats){for(const g of Object.keys(S.box))if(!chats[g]&&!S.box[g].some(m=>m._w||m._f))delete S.box[g];
     for(const[g,L]of Object.entries(chats)){const o=S.box[g]||[],by=new Map(o.map(m=>[m.id,m])),from=L.length?L[0].at:0,mine=new Set(L.map(m=>m.c).filter(Boolean));
-      S.box[g]=order([...o.filter(m=>L.length>=60&&!isTmp(m)&&m.at<from||isTmp(m)&&!mine.has(m.c)||m._n>Date.now()-15000&&!L.some(x=>x.id===m.id)),...L.map(m=>by.get(m.id)||m)])}
+      S.box[g]=order([...o.filter(m=>L.length>=60&&!isTmp(m)&&!m._r&&m.at<from||(isTmp(m)||m._r>Date.now()-6e4)&&!mine.has(m.c)||m._n>Date.now()-15000&&!L.some(x=>x.id===m.id)),...L.map(m=>by.get(m.id)||m)])}
     if(S.gid)S.msgs=S.box[S.gid]||(S.box[S.gid]=[])}
 }
 const haveP=()=>Object.fromEntries(S.photos.filter(p=>p._v).map(p=>[p.id,p._v]));
@@ -405,18 +407,19 @@ function save(kind,item){
   }).catch(e=>{if(msgOf(e).includes('KONFLIKT')){toast('Medzitým to zmenil niekto iný. Načítala sa jeho verzia, skús zmenu znova.');dirty=true;setTimeout(refresh,50)}else{toast('Neuložilo sa: '+msgOf(e));dirty=true;if(LIVE&&S.user)setTimeout(refresh,50)}}).finally(()=>pending--);
 }
 function remove(kind,id){
+  const it0=S[LIST[kind]].find(x=>x.id===id)||{},hid0=kind==='horse'?id:it0.horse,to=sides('save',{horse:hid0});
   S[LIST[kind]]=S[LIST[kind]].filter(x=>x.id!==id);
   if(kind==='horse')for(const k of['entries','photos'])S[k]=S[k].filter(x=>x.horse!==id);
-  pending++;queue=queue.then(()=>call('delete',{kind,id})).then(r=>{got(r);toast('Zmazané');if(S.tab==='diary'&&!dlg.open)render()}).catch(e=>{toast('Nezmazalo sa: '+msgOf(e));dirty=true;if(LIVE&&S.user)setTimeout(refresh,50)}).finally(()=>pending--);
+  pending++;queue=queue.then(()=>call('delete',{kind,id,to})).then(r=>{got(r);toast('Zmazané');if(S.tab==='diary'&&!dlg.open)render()}).catch(e=>{toast('Nezmazalo sa: '+msgOf(e));dirty=true;if(LIVE&&S.user)setTimeout(refresh,50)}).finally(()=>pending--);
 }
 let loaded=0;
 let loading=false;
 async function refresh(force){
-  if(!LIVE||!S.user||pending||loading)return;const who0=S.user.uid;
+  if(!LIVE||!S.user||pending||loading||acting)return;const who0=S.user.uid;
   loading=true;if(!fresh||force)busy(true);
   try{const d=await call('load',{have:haveP(),...(fresh&&!dirty&&S.ver?{ver:S.ver}:{})});if(!S.user||S.user.uid!==who0)return;
     notice();if(d.same){loaded=snapAt=Date.now();return}
-    if(pending||dlg.open){fresh=false;return}
+    if(pending||dlg.open||acting){fresh=false;return}
     take(d);loaded=snapAt=Date.now();fresh=true;dirty=false;snap();
     if(S.tab==='chat'&&S.gid){if(S.groups.some(g=>g.id===S.gid&&g.ok))drawMsgs();else render()}
     else if(!['game','ideas'].includes(S.tab)&&!$('#ask').open&&!app.querySelector('[data-sure]')&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
@@ -709,7 +712,7 @@ async function offerForm(h){
   q('#ol').addEventListener('toggle',e=>{const c=e.target.closest('.offer');if(c&&e.target.querySelector('.vals'))e.target.open?open.add(c.dataset.o):open.delete(c.dataset.o)},true);
   q('#ol').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const c=b.closest('.offer'),o=D.list.find(x=>x.id===c.dataset.o);b.disabled=true;
     try{
-      if(b.dataset.v){Object.assign(o,await call('rate',{id:o.id,vote:o.my===+b.dataset.v?0:+b.dataset.v}));draw()}
+      if(b.dataset.v){const v=o.my===+b.dataset.v?0:+b.dataset.v,was={up:o.up,dn:o.dn,my:o.my};if(NAWEBE){o.up+=(v===1)-(o.my===1);o.dn+=(v===-1)-(o.my===-1);o.my=v;draw()}try{const r=await call('rate',{id:o.id,vote:v});if(!NAWEBE||o.my===v)Object.assign(o,r)}catch(x){Object.assign(o,was);draw();throw x}draw()}
       else if('add'in b.dataset){let p=S.products.find(p=>p.pub===o.id);if(!p){p={...JSON.parse(JSON.stringify(o.d)),id:uid('p'),src:'own',note:'',pub:o.id};save('product',p)}if(h){h.ration=[...h.ration,{pid:p.id,m:[0,0,0]}];save('horse',h);dlg.close();render();toast('Pridané. Doplň množstvo.')}else{toast('Je medzi tvojimi krmivami ✓');draw();render()}}
       else if('hide'in b.dataset){const w=c.querySelector('[data-why]').value.trim();if(w.length<3){toast('Napíš dôvod.');b.disabled=false;return}if(await askDel(o.d.name,'Zmizne z ponuky. Kto ho už používa, uvidí tvoj dôvod.')){await call('offerstate',{id:o.id,hide:1,why:w});o.st='skryte';o.why=w;draw()}else b.disabled=false}
       else if('back2'in b.dataset){await call('offerstate',{id:o.id,hide:0});o.st='ok';o.why='';draw()}
@@ -883,7 +886,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.closest('dialog'))return;const d=b.dataset,h=horse();if(d.p)return people(b);if(d.tab==='chat'&&S.tab==='chat')S.gid=null;
   if(d.tab){S.tab=d.tab;render();scrollTo(0,0)}
   else if(d.horse){S.hid=d.horse;render()}
-  else if(d.act)({offers:()=>offerForm(S.tab==='ration'&&h&&can(h)?h:null),newHorse:()=>horseForm(),editHorse:()=>horseForm(h),share:()=>shareForm(h),leave:()=>{if(b.dataset.sure){S.horses=S.horses.filter(x=>x.id!==h.id);S.hid=null;queue=queue.then(()=>call('leave',{horse:h.id})).catch(e=>toast(msgOf(e)));render()}else{b.dataset.sure=1;b.textContent='Naozaj? Majiteľ ťa môže pridať znova'}},play:()=>startGame(e),fold:()=>{const g=d.id,o=openG.has(g);o?openG.delete(g):openG.add(g);foldShop();if(o)$('#sh_'+g).closest('section').scrollIntoView({block:'nearest'})},remind:()=>remindForm(S.entries.find(x=>x.id===d.id)),feed:()=>feedMode(),newIdea:()=>ideaForm(),copyIdeas:()=>copyIdeas(),ideaSt:()=>ideaState(S.ideas.find(x=>x.id===d.id)),ideaDel:async()=>{if(!await askDel('Podnet: '+(S.ideas.find(x=>x.id===d.id)||{text:''}).text.slice(0,120)))return;try{S.ideas=await call('ideadel',{id:d.id})}catch(e){toast(msgOf(e))}drawIdeas()},buy:()=>shopDo('buy',d.id),equip:()=>shopDo('equip',d.id),photo:()=>photoForm(h),sample:()=>{const s=sample();S.hid=s.id;save('horse',s);render()},newProd:()=>prodForm(),ownFeed:()=>prodForm(null,h),goal:()=>goalForm(h,d.id),profile:()=>profile(),editProd:()=>prodForm(d.id),newEntry:()=>entryForm(),editEntry:()=>entryForm(S.entries.find(x=>x.id===d.id)),delRow:async()=>{const r=h.ration[+d.i],p=prod(r.pid,h);if(!await askDel((p?p.name:'Krmivo')+' z dávky',''))return;h.ration=h.ration.filter(x=>x!==r);save('horse',h);render()}})[d.act]();
+  else if(d.act)({offers:()=>offerForm(S.tab==='ration'&&h&&can(h)?h:null),newHorse:()=>horseForm(),editHorse:()=>horseForm(h),share:()=>shareForm(h),leave:()=>{if(b.dataset.sure){const to=[h._o];S.horses=S.horses.filter(x=>x.id!==h.id);S.hid=null;queue=queue.then(()=>call('leave',{horse:h.id,to})).catch(e=>toast(msgOf(e)));render()}else{b.dataset.sure=1;b.textContent='Naozaj? Majiteľ ťa môže pridať znova'}},play:()=>startGame(e),fold:()=>{const g=d.id,o=openG.has(g);o?openG.delete(g):openG.add(g);foldShop();if(o)$('#sh_'+g).closest('section').scrollIntoView({block:'nearest'})},remind:()=>remindForm(S.entries.find(x=>x.id===d.id)),feed:()=>feedMode(),newIdea:()=>ideaForm(),copyIdeas:()=>copyIdeas(),ideaSt:()=>ideaState(S.ideas.find(x=>x.id===d.id)),ideaDel:async()=>{if(!await askDel('Podnet: '+(S.ideas.find(x=>x.id===d.id)||{text:''}).text.slice(0,120)))return;try{S.ideas=await call('ideadel',{id:d.id})}catch(e){toast(msgOf(e))}drawIdeas()},buy:()=>shopDo('buy',d.id),equip:()=>shopDo('equip',d.id),photo:()=>photoForm(h),sample:()=>{const s=sample();S.hid=s.id;save('horse',s);render()},newProd:()=>prodForm(),ownFeed:()=>prodForm(null,h),goal:()=>goalForm(h,d.id),profile:()=>profile(),editProd:()=>prodForm(d.id),newEntry:()=>entryForm(),editEntry:()=>entryForm(S.entries.find(x=>x.id===d.id)),delRow:async()=>{const r=h.ration[+d.i],p=prod(r.pid,h);if(!await askDel((p?p.name:'Krmivo')+' z dávky',''))return;h.ration=h.ration.filter(x=>x!==r);save('horse',h);render()}})[d.act]();
 });
 app.addEventListener('input',e=>{const d=e.target.dataset;if(d.m==null)return;const h=horse(),r=h.ration[d.r],p=prod(r.pid,h),v=num(e.target.value);r.m[d.m]=Math.round((v||0)*(p.unit==='kg'?1000:1)*10)/10;$(`[data-sum="${d.r}"]`).textContent=sum(r,p)});
 app.addEventListener('change',e=>{const h=horse();if(e.target.dataset.m!=null){const s=e.target.value.trim();if(s&&num(s)==null){toast('Zadaj číslo.');e.target.value='';}save('horse',h)}
@@ -940,21 +943,37 @@ function settings(){
   dlg.querySelectorAll('[data-skin]').forEach(b=>b.onclick=()=>{store.set('skin',b.dataset.skin);theme();press('[data-skin]',b)});
   const pp=dlg.querySelector('#people');if(pp){pp.onclick=()=>sub(peopleForm,settings);dlg.querySelector('#reps').onclick=()=>sub(reportsForm,settings)}
   if(LIVE&&S.user){dlg.querySelector('#chpin').onclick=()=>sub(pinForm,settings);
-    dlg.querySelector('#logout').onclick=async e=>{e.target.disabled=true;e.target.textContent='Odhlasujem…';await queue;dlg.close();store.set('token',null);snapDel();notice();for(const k in AV)delete AV[k];S.ver='';S.box={};offC=null;Object.assign(S,{user:null,horses:[],products:[],entries:[],photos:[],foreign:{},users:[],log:[],top:{week:[],all:[]},champ:null,rem:{},mail:false,player:null,ideas:[],offers:{},gone:{},msgs:[],conn:{code:'',in:[],out:[],blocked:[]},groups:[],gid:null,url:'',reports:0,hid:null,tab:'eval'});login()}}
+    dlg.querySelector('#logout').onclick=async e=>{e.target.disabled=true;e.target.textContent='Odhlasujem…';await queue;dlg.close();store.set('token',null);snapDel();notice();for(const k in AV)delete AV[k];S.ver='';S.box={};S.got={};S.rts=null;cv={g:null,v:'',at:0};rm.was=0;offC=null;Object.assign(S,{user:null,horses:[],products:[],entries:[],photos:[],foreign:{},users:[],log:[],top:{week:[],all:[]},champ:null,rem:{},mail:false,player:null,ideas:[],offers:{},gone:{},msgs:[],conn:{code:'',in:[],out:[],blocked:[]},groups:[],gid:null,url:'',reports:0,hid:null,tab:'eval'});login()}}
   dlg.showModal();dlg.scrollTop=0;
 }
 /* ===== CHAT ===== */
 const EMO='🐴 🐎 🦄 🥕 🍎 🌾 🍀 😀 😂 🤣 😊 😍 🥰 😘 😎 🤩 😇 😉 😜 🤔 🙈 😅 😬 😴 😢 😭 😡 😱 🤒 👍 👎 👏 🙏 💪 🤝 👋 ❤️ 💚 💔 🎉 🔥 ⭐ ☀️ 🌧️ ❄️ 💩 🧹 🚜 🩺 ☕ 🍺 🎂 🐶 🐱'.split(' ');
 /* ===== ĽUDIA A CHATY ===== */
-const adopt=r=>{for(const k of['users','conn','groups','champ','top'])if(r[k]!==undefined)S[k]=r[k]};
+const adopt=r=>{for(const k of['users','conn','groups','champ','top','rts'])if(r[k]!==undefined)S[k]=r[k]};
 const linked=()=>S.users.filter(u=>u.c).sort((a,b)=>a.name.localeCompare(b.name,'sk'));
 const seenMap=()=>{try{return JSON.parse(store.get('seenG')||'{}')}catch(e){return{}}},isNew=g=>g.ok&&g.last>(seenMap()[g.id]||0);
 /* správa sa ukáže hneď a odosiela sa na pozadí: _w = posiela sa, _f = nepodarilo sa, _n = práve potvrdená */
+/* RT = Firebase, databáza na okamžité správy. Idú cez ňu len zašifrované správy, po pár minútach sa z nej mažú. Archív je tabuľka. _r = prišla cez RT, tabuľka ju ešte nepotvrdila */
 const isTmp=m=>!!(m._w||m._f),order=L=>L.sort((a,b)=>isTmp(a)-isTmp(b)||a.at-b.at);
 const seen=()=>{const g=S.groups.find(g=>g.id===S.gid);if(!g||document.hidden)return;const m=seenMap(),l=Math.max(g.last,...S.msgs.filter(x=>!isTmp(x)).map(x=>x.at),0);if((m[g.id]||0)<l){m[g.id]=l;store.set('seenG',JSON.stringify(m))}};
 const unread=()=>S.groups.filter(g=>isNew(g)||!g.ok).length;
 function dot(){for(const[k,n]of[['chat',unread()],['eval',S.conn.in.length]]){const b=$(`#nav [data-tab=${k}]`);if(!b)continue;const o=b.querySelector('.dot');if(o)o.remove();if(n)b.insertAdjacentHTML('beforeend',`<b class="dot">${n}</b>`)}}
-const act=async(a,d,ok)=>{try{const r=await call(a,d);adopt(r);if(ok)toast(ok);render();return r}catch(e){toast(msgOf(e))}};
+let acting=0;
+function guess(a,d){
+  if(!NAWEBE)return false;const C=S.conn,G=S.groups.find(g=>g.id===d.g),U=S.users.find(u=>u.uid===d.uid),off=L=>L.filter(x=>x.uid!==d.uid);
+  if(a==='answer'){const u=C.in.find(x=>x.uid===d.uid);C.in=off(C.in);if(d.yes&&u){if(U)U.c=1;else S.users.push({uid:u.uid,name:u.name,b:'',t:'',a:'',f:'',c:1})}}
+  else if(a==='disconnect'){C.in=off(C.in);C.out=off(C.out);if(U)U.c=0;if(d.block&&!C.blocked.some(x=>x.uid===d.uid))C.blocked.push({uid:d.uid,name:(U||{}).name||'Používateľ'})}
+  else if(a==='unblock')C.blocked=off(C.blocked);
+  else if(a==='ganswer'&&G){G.ok=true;for(const m of G.members)if(m.uid===S.user.uid)m.ok=true}
+  else if((a==='gleave'||a==='gdel')&&G){S.groups=S.groups.filter(g=>g!==G);if(S.gid===G.id){S.gid=null;S.msgs=[]}}
+  else if(a==='gkick'&&G)G.members=off(G.members);
+  else if(a==='ginvite'&&G)G.members.push(...d.uids.map(uid=>({uid,ok:false})));
+  else return false;return true;
+}
+const act=async(a,d,ok,quiet)=>{
+  const L=sides(a,d),fast=guess(a,d),d2=fast?{...d,to:L}:d;if(fast){if(ok)toast(ok);if(!quiet)render()}acting++;let bad=false;
+  try{const r=await call(a,d2);if(acting===1)adopt(r);if(!fast&&ok)toast(ok);if(!quiet&&!dlg.open)render();return r}
+  catch(e){toast(msgOf(e));bad=fast}finally{acting--;cv.v='';if(bad){dirty=true;setTimeout(refresh,50)}}};
 /* druhé ťuknutie potvrdí */
 const sure=(b,t)=>{if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent=t;return false};
 function vPeople(){
@@ -1007,7 +1026,7 @@ function groupForm(){
 function groupInfo(){
   const g=S.groups.find(g=>g.id===S.gid);if(!g)return;const F=linked().filter(u=>!g.members.some(m=>m.uid===u.uid));
   dlg.innerHTML=`<div style="display:grid;gap:14px"><h2>${esc(g.name)}</h2>${g.members.map(m=>`<div class="nut prow"><div><b style="display:flex;gap:10px;align-items:center">${avatar({uid:m.uid,...who(m.uid)},'xs')}<span>${nameHtml(who(m.uid))}</span></b><small class="soft" style="display:block">${m.uid===g.boss?'zakladateľ/ka':m.ok?'v chate':'ešte neprijal/a'}</small></div>${g.own&&m.uid!==S.user.uid?`<button type="button" class="btn mini bad" data-k="${esc(m.uid)}">Odobrať</button>`:''}</div>`).join('')}${g.own&&F.length?`<form id="gf"><h3>Pozvať ďalších</h3>${pickPeople(F)}<button class="btn">Pozvať</button></form>`:''}<p class="err" role="alert" hidden></p><div class="btns"><button type="button" class="btn bad" id="gl">Odísť z chatu</button>${g.own?'<button type="button" class="btn bad trash" id="gd" aria-label="Zmazať chat pre všetkých">${ITRASH}</button>':''}</div></div>`;
-  const er=dlg.querySelector('.err'),go=async(a,d,close)=>{try{adopt(await call(a,{g:g.id,...d}));if(close){dlg.close();S.gid=null;S.msgs=[];render()}else groupInfo()}catch(e){er.textContent=msgOf(e);er.hidden=false}};
+  const er=dlg.querySelector('.err'),go=async(a,d,close)=>{if(NAWEBE){if(close)dlg.close();const p=act(a,{g:g.id,...d},'',!close);if(!close){groupInfo();p.then(()=>{if(dlg.open&&dlg.querySelector('#gl'))groupInfo()})}return}try{adopt(await call(a,{g:g.id,...d}));if(close){dlg.close();S.gid=null;S.msgs=[];render()}else groupInfo()}catch(e){er.textContent=msgOf(e);er.hidden=false}};
   dlg.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>sure(b,'Naozaj?')&&go('gkick',{uid:b.dataset.k}));
   const f=dlg.querySelector('#gf');if(f)f.onsubmit=e=>{e.preventDefault();const u=new FormData(f).getAll('u');if(u.length)go('ginvite',{uids:u})};
   dlg.querySelector('#gl').onclick=e=>sure(e.target,'Naozaj odísť?')&&go('gleave',{},1);const gd=dlg.querySelector('#gd');if(gd)gd.onclick=async()=>await askDel('Chat '+g.name,'Zmaže sa všetkým, aj so správami.')&&go('gdel',{},1);
@@ -1049,7 +1068,7 @@ function vChat(){
     if(b.dataset.re){const m=S.msgs.find(x=>x.id===b.dataset.re);if(m)push(m,S.gid);return}
     if(b.dataset.drop){S.msgs=S.box[S.gid]=S.msgs.filter(x=>x.id!==b.dataset.drop);drawMsgs();snapNow();return}
     if(b.dataset.rep)return reportForm(S.msgs.find(m=>m.id===b.dataset.rep));
-    if(b.dataset.un){const id=b.dataset.un,m0=S.msgs.find(m=>m.id===id);if(!await askDel('Správa: '+(m0&&m0.text||'hlasovka').slice(0,120)))return;const g=S.gid;gone.add(id);S.msgs=S.box[g]=S.msgs.filter(m=>m.id!==id);drawMsgs();snap();try{await call('unsay',{id})}catch(x){gone.delete(id);if(m0&&!/neexistuje/.test(msgOf(x))){const L=S.box[g]||(S.box[g]=[]);L.push(m0);order(L);if(g===S.gid){S.msgs=L;drawMsgs()}toast('Nezmazalo sa: '+msgOf(x))}}}};
+    if(b.dataset.un){const id=b.dataset.un,m0=S.msgs.find(m=>m.id===id);if(!await askDel('Správa: '+(m0&&m0.text||'hlasovka').slice(0,120)))return;const g=S.gid;gone.add(id);rtSend(g,{y:'x',id,c:(m0||{}).c});S.msgs=S.box[g]=S.msgs.filter(m=>m.id!==id);drawMsgs();snap();try{await call('unsay',{id,g});rtSend(g,{y:'s'})}catch(x){gone.delete(id);if(m0&&!/neexistuje/.test(msgOf(x))){const L=S.box[g]||(S.box[g]=[]);L.push(m0);order(L);if(g===S.gid){S.msgs=L;drawMsgs()}toast('Nezmazalo sa: '+msgOf(x))}}}};
   pollChat();
 }
 const stat=m=>{const c=$('#cstat');if(c)c.innerHTML=m||''};
@@ -1057,26 +1076,29 @@ function drawMsgs(bottom){
   const box=$('.msgs');if(!box)return;const near=bottom||box.scrollHeight-box.scrollTop-box.clientHeight<80;
   const have=new Map([...box.children].map(n=>[n.dataset.id,n]));
   if(!S.msgs.length){box.innerHTML=`<p class="soft">${LIVE&&!S.got[S.gid]&&(S.groups.find(g=>g.id===S.gid)||{}).last?'Načítavam správy…':'Zatiaľ ticho. Napíš prvú správu!'}</p>`;return}
-  const sig=m=>{const u=who(m.uid);return[u.name,u.b,u.t,u.a,S.champ&&S.champ.uid===m.uid,m._w?1:0,m._f||''].join('|')};
-  for(const n of[...box.children]){const m=S.msgs.find(m=>m.id===n.dataset.id);if(!m||m.gone&&n.querySelector('[data-play]')){n.remove();have.delete(n.dataset.id)}else if(n.dataset.sig!==sig(m)&&!n.querySelector('audio')){have.delete(m.id);n.dataset.old=1}}
+  const sig=m=>{const u=who(m.uid);return[u.name,u.b,u.t,u.a,S.champ&&S.champ.uid===m.uid,m._w?1:0,m._f||'',m._r?1:0].join('|')};
+  for(const n of[...box.children]){let m=S.msgs.find(m=>m.id===n.dataset.id);
+    if(!m&&/^[rt]_/.test(n.dataset.id||'')&&n.querySelector('audio')){m=S.msgs.find(x=>x.c===n.dataset.id.slice(2));if(m){have.delete(n.dataset.id);n.dataset.id=m.id;have.set(m.id,n)}}
+    if(!m||m.gone&&n.querySelector('[data-play]')){n.remove();have.delete(n.dataset.id)}else if(n.dataset.sig!==sig(m)&&!n.querySelector('audio')){have.delete(m.id);n.dataset.old=1}}
   let next=null;for(const m of[...S.msgs].reverse()){if(have.has(m.id)){next=have.get(m.id);continue}const u=who(m.uid),me=m.uid===S.user.uid,d=document.createElement('div');d.className='msg'+(m._w?' wait':m._f?' bad':'')+(me?' me':'')+(S.champ&&S.champ.uid===m.uid?' champ':'');d.dataset.id=m.id;d.dataset.sig=sig(m);
-    d.innerHTML=`<small>${avatar(u.uid?u:{uid:m.uid,name:u.name},'xs')}<b>${nameHtml(S.users.some(x=>x.uid===m.uid)?u:{...u,uid:m.uid,name:m.name||u.name})}</b>${SHOP[u.t]?`<span>${esc(SHOP[u.t][1])}</span>`:''}</small>${m.text?`<p>${esc(m.text)}</p>`:''}${m.dur?m.gone?'<p class="soft">Staršia hlasovka sa už zmazala.</p>':`<button class="btn mini" data-play="${esc(m.id)}">▶ Hlasovka, ${m.dur} s</button>`:''}<small>${m._w?'Posiela sa…':m._f?`<span class="err">Neodoslané. ${esc(m._f)}</span><button data-re="${esc(m.id)}">Poslať znova</button><button data-drop="${esc(m.id)}">Zahodiť</button>`:when(m.at)}${isTmp(m)?'':me||(S.groups.find(g=>g.id===S.gid)||{}).own?`<button data-un="${esc(m.id)}">Zmazať</button>`:''}${me?'':`<button data-rep="${esc(m.id)}">Nahlásiť</button>`}</small>`;const o=box.querySelector(`[data-old][data-id="${m.id}"]`);o?o.replaceWith(d):box.insertBefore(d,next);next=d}
+    d.innerHTML=`<small>${avatar(u.uid?u:{uid:m.uid,name:u.name},'xs')}<b>${nameHtml(S.users.some(x=>x.uid===m.uid)?u:{...u,uid:m.uid,name:m.name||u.name})}</b>${SHOP[u.t]?`<span>${esc(SHOP[u.t][1])}</span>`:''}</small>${m.text?`<p>${esc(m.text)}</p>`:''}${m.dur?m.gone?'<p class="soft">Staršia hlasovka sa už zmazala.</p>':`<button class="btn mini" data-play="${esc(m.id)}">▶ Hlasovka, ${m.dur} s</button>`:''}<small>${m._w?'Posiela sa…':m._f?`<span class="err">Neodoslané. ${esc(m._f)}</span><button data-re="${esc(m.id)}">Poslať znova</button><button data-drop="${esc(m.id)}">Zahodiť</button>`:when(m.at)}${isTmp(m)||m._r?'':me||(S.groups.find(g=>g.id===S.gid)||{}).own?`<button data-un="${esc(m.id)}">Zmazať</button>`:''}${me?'':`<button data-rep="${esc(m.id)}">Nahlásiť</button>`}</small>`;const o=box.querySelector(`[data-old][data-id="${m.id}"]`);o?o.replaceWith(d):box.insertBefore(d,next);next=d}
   if(near)box.scrollTop=box.scrollHeight;loadAv();
 }
 let chatBusy=false,chatAgain=false,lastPoll=0,lastTalk=0,cv={g:null,v:'',at:0};const gone=new Set();
 async function pollChat(){
   if(!S.user||!LIVE&&!S.gid)return;if(chatBusy){chatAgain=true;return}
   chatBusy=true;lastPoll=Date.now();
-  try{const g=S.tab==='chat'?S.gid:null,me=S.user.uid,sure=S.msgs.filter(m=>!isTmp(m)),t0=Date.now(),last=S.got[g]&&sure.length?sure[sure.length-1].at:0,sigG=()=>JSON.stringify([S.groups,S.conn,S.users]),b4=sigG(),t4=JSON.stringify([S.top,S.champ]);
+  try{const g=S.tab==='chat'?S.gid:null,me=S.user.uid,t0=Date.now(),last=g?S.got[g]||0:0,sigG=()=>JSON.stringify([S.groups,S.conn,S.users]),b4=sigG(),t4=JSON.stringify([S.top,S.champ]);
     /* značka „nič nové“: raz za minútu sa aj tak pýtame naplno */
-    const quick=cv.g===g&&cv.v&&t0-cv.at<60000,r=await call('chat',{...(g?{g,since:last}:{}),...(quick?{ver:cv.v}:{})});if(!S.user||S.user.uid!==me)return;
+    const quick=cv.g===g&&cv.v&&t0-cv.at<60000,r=await call('chat',{...(g?{g,since:last}:{}),...(quick?{ver:cv.v}:{})});if(!S.user||S.user.uid!==me||acting)return;
+    if(g){const L=S.box[g]||[],K=L.filter(m=>!(m._r&&m._r<t0-20000&&(r.same||!r.msgs.some(x=>x.c===m.c))));if(K.length!==L.length){S.box[g]=K;if(S.gid===g){S.msgs=K;drawMsgs()}}}
     if(r.same)return;cv={g,v:r.ver||'',at:Date.now()};
     adopt(r);
     if(g&&r.gone){delete S.box[g];if(g===S.gid){S.gid=null;S.msgs=[];if(S.tab==='chat')render()}}
     else if(g){
-      const mine=new Set(r.msgs.map(m=>m.c).filter(Boolean)),L=(S.box[g]||[]).filter(m=>isTmp(m)?!mine.has(m.c):r.ids.includes(m.id)||m._n>t0);
-      for(const m of r.msgs)if(!gone.has(m.id)&&!L.some(x=>x.id===m.id)){L.push(m);lastTalk=Date.now()}else{const x=L.find(x=>x.id===m.id);if(x&&m.gone)x.gone=m.gone}
-      S.box[g]=order(L);S.got[g]=1;if(g===S.gid)S.msgs=L;if(g===S.gid&&S.tab==='chat'){drawMsgs();seen()}
+      const mine=new Set(r.msgs.map(m=>m.c).filter(Boolean)),L=(S.box[g]||[]).filter(m=>isTmp(m)||m._r>t0-6e4?!mine.has(m.c):r.ids.includes(m.id)||m._n>t0);
+      for(const m of r.msgs)if(!gone.has(m.id)&&!L.some(x=>x.id===m.id)){const p=m.c&&S.box[g].find(x=>x.c===m.c);if(p&&p.voice)Object.assign(m,{voice:p.voice,url:p.url});L.push(m);lastTalk=Date.now()}else{const x=L.find(x=>x.id===m.id);if(x&&m.gone)x.gone=m.gone}
+      S.box[g]=order(L);const top=Math.max(last,1,...r.msgs.map(m=>m.at)),miss=last&&r.ids.some(id=>!gone.has(id)&&!L.some(m=>m.id===id));S.got[g]=miss?0:top;if(miss){chatAgain=true;cv.v=''}if(g===S.gid)S.msgs=L;if(g===S.gid&&S.tab==='chat'){drawMsgs();seen()}
     }else if(S.tab==='chat'&&!S.gid&&!dlg.open&&b4!==sigG()&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&!app.querySelector('[data-sure]'))render();
     else if(S.tab==='me'&&!dlg.open&&b4!==sigG()&&!app.querySelector('[data-sure]'))render();
     if(S.tab==='game'&&t4!==JSON.stringify([S.top,S.champ]))drawTop();
@@ -1084,9 +1106,79 @@ async function pollChat(){
   }catch(e){}finally{chatBusy=false;if(chatAgain){chatAgain=false;setTimeout(pollChat,0)}}
 }
 /* v otvorenom chate sa pýtame každé 4 sekundy, po troch tichých minútach každých 10, inde menej často */
-setInterval(()=>{if(!LIVE||!S.user||document.hidden)return;const t=Date.now(),w=S.tab==='chat'&&S.gid?t-lastTalk<18e4?4000:10000:['chat','me'].includes(S.tab)?10000:60000;
+setInterval(()=>{if(!LIVE||!S.user||document.hidden)return;const t=Date.now(),w=S.tab==='chat'&&S.gid?rt.on?20000:t-lastTalk<18e4?4000:10000:['chat','me'].includes(S.tab)?rm.on?30000:10000:60000;
   if(!fresh&&!loading&&!dlg.open&&!pending&&t-lastTry>15000){lastTry=t;refresh()}
   if(t-lastPoll>=w)pollChat()},1000);
+const RT='https://mojkon-default-rtdb.europe-west1.firebasedatabase.app/k/',rt={t:'',es:null,on:false,no:0};
+const b64=u=>{let s='';for(const x of u)s+=String.fromCharCode(x);return btoa(s)},unb=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),keys={};
+const rtKey=l=>keys[l.k]||(keys[l.k]=crypto.subtle.importKey('raw',unb(l.k),'AES-GCM',false,['encrypt','decrypt']));
+const rtOf=g=>{const G=S.groups.find(x=>x.id===g);return NAWEBE&&window.EventSource&&window.crypto&&crypto.subtle&&G&&G.ok&&G.rt||null};
+async function rtSend(g,o){
+  const l=rtOf(g);if(!l)return;
+  try{const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await rtKey(l),new TextEncoder().encode(JSON.stringify(o)))),u=new Uint8Array(12+c.length);u.set(iv);u.set(c,12);
+    const url=RT+l.t,r=await(await fetch(url+'.json',{method:'POST',body:JSON.stringify({d:b64(u),t:{'.sv':'timestamp'}}),credentials:'omit'})).json();
+    if(r&&r.name)setTimeout(()=>rtDel(l.t,r.name),12e4)}catch(e){}
+}
+const rtDel=(t,n)=>fetch(RT+t+'/'+encodeURIComponent(n)+'.json',{method:'DELETE',credentials:'omit'}).catch(()=>{});
+let rtQ=Promise.resolve();const hideC=new Set();
+const rtGot=(g,l,x)=>rtQ=rtQ.then(()=>rtGot1(g,l,x)).catch(()=>{});
+async function rtGot1(g,l,x){
+  let o;try{const u=unb(x.d);o=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},await rtKey(l),u.slice(12))))}catch(e){return}
+  if(!S.user||S.gid!==g||S.tab!=='chat')return;
+  if(o.y==='s')return pollChat();
+  if(o.y==='x'&&typeof o.id==='string'){
+    /* zmizne hneď; keby ju server v skutočnosti nezmazal, o chvíľu sa vráti */
+    gone.add(o.id);if(o.c)hideC.add(o.c);S.msgs=S.box[g]=(S.box[g]||[]).filter(m=>m.id!==o.id&&(!o.c||m.c!==o.c));drawMsgs();
+    setTimeout(()=>{gone.delete(o.id);hideC.delete(o.c);S.got[g]=0;cv.v='';if(S.gid===g)pollChat()},9000);return}
+  if(hideC.has(o.c))return;
+  const G=S.groups.find(q=>q.id===g);
+  if(o.y!=='m'||typeof o.text!=='string'||o.text.length>500||(o.voice?!/^[A-Za-z0-9+\/=]{100,268000}$/.test(o.voice)||!(o.dur>0&&o.dur<=30):!o.text)||!/^[a-z0-9]{8,24}$/.test(o.c)||!G||!G.members.some(m=>m.uid===o.uid&&m.ok)||S.conn.blocked.some(b=>b.uid===o.uid))return;
+  const L=S.box[g]||(S.box[g]=[]),old=L.find(m=>m.c===o.c);if(old){if(old._r)old._r=Date.now()}
+  else{L.push({id:'r_'+o.c,c:o.c,uid:o.uid,text:o.text,dur:o.voice?Math.round(o.dur):0,...(o.voice?{voice:o.voice}:{}),at:+x.t||Date.now(),_r:Date.now()});order(L);S.msgs=L;lastTalk=Date.now();drawMsgs();seen()}
+  /* tabuľka správu o chvíľu potvrdí; čo nepotvrdí do minúty, zmizne */
+  clearTimeout(rt.ck);rt.ck=setTimeout(pollChat,4500);
+}
+const rm={t:'',es:null,on:false,no:0};
+function chStop(c){if(c.es)c.es.close();c.es=null;c.on=false;c.t=''}
+const rtStop=()=>chStop(rt);
+/* jeden otvorený kanál; keď vypadne, appka sa sama vráti k pravidelnému pýtaniu */
+function chan(c,t,first,item){
+  if(!t){if(c.es)chStop(c);return}
+  if(c.t===t&&c.es&&c.es.readyState!==2||Date.now()<c.no)return;
+  chStop(c);c.t=t;const es=c.es=new EventSource(RT+t+'.json'),bad=()=>{if(c.es===es){chStop(c);c.no=Date.now()+20000}};
+  es.addEventListener('put',e=>{if(c.es!==es)return;let m;try{m=JSON.parse(e.data)}catch(x){return}
+    if(m.path==='/'){c.on=true;first();if(c===rt)Object.values(m.data||{}).filter(x=>x&&typeof x.d==='string'&&x.t>Date.now()-9e4).sort((a,b)=>a.t-b.t).forEach(item);for(const[n,x]of Object.entries(m.data||{}))if(!x||!(x.t>Date.now()-6e5))rtDel(t,n);return}
+    if(m.data&&typeof m.data.d==='string'&&m.path.split('/').length===2)item(m.data)});
+  es.addEventListener('cancel',bad);es.addEventListener('auth_revoked',bad);
+  es.onerror=()=>{if(c.es!==es)return;c.on=false;if(es.readyState===2)bad()};
+}
+/* otvorený chat a osobný kanál; oba len na rozsvietenom telefóne */
+function rtSync(){
+  const up=S.user&&!document.hidden,g=up&&S.tab==='chat'?S.gid:null,l=g?rtOf(g):null;
+  chan(rt,l?l.t:'',()=>pollChat(),x=>rtGot(g,l,x));
+  const mine=up&&NAWEBE&&window.EventSource&&S.rts&&Object.keys(S.rts).length>1?S.rts[S.user.uid]:'';
+  chan(rm,mine||'',()=>{if(rm.was)nudge('d');rm.was=1},x=>{if(x.d[0]!=='n')return nudge(x.d);const G=S.groups.find(q=>q.rt&&q.rt.t.slice(0,10)===x.d.slice(1));if(!G||S.tab==='chat'&&S.gid===G.id)return;G.last=Math.max(G.last,+x.t||0);dot();if(S.tab==='chat'&&!S.gid&&!dlg.open&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&!app.querySelector('[data-sure]'))render();clearTimeout(rm.ck);rm.ck=setTimeout(pollChat,3500)});
+}
+let nT=null,nD=false;
+function nudge(k){
+  if(k==='c'&&S.tab==='chat'&&S.gid&&rt.on){clearTimeout(rt.ck);rt.ck=setTimeout(pollChat,2500);return}
+  if(k!=='c')nD=true;if(nT)return;nT=setTimeout(()=>{nT=null;if(!S.user)return;if(nD){nD=false;if(pending||dlg.open||acting||loading){fresh=false;lastTry=Date.now()-12000}else refresh()}else pollChat()},250);
+}
+/* po zápise dáme vedieť len tým, ktorých sa týka */
+const TELL={say:'c',unsay:'c',save:'d',delete:'d',share:'d',leave:'d',connect:'d',answer:'d',disconnect:'d',unblock:'d',gnew:'d',ginvite:'d',gkick:'d',gleave:'d',ganswer:'d',gdel:'d'};
+const members=g=>{const G=S.groups.find(x=>x.id===g);return G?G.members.map(m=>m.uid):[]};
+function sides(a,d){
+  if(a==='say'||a==='unsay'||a[0]==='g')return[...members(d.g||S.gid),...(d.uids||[]),d.uid,...(d.to||[])];
+  if(a==='share'||a==='leave'||a==='save'||a==='delete'){
+    const id=d.horse||(d.kind==='horse'?d.id||d.item.id:d.item?d.item.horse:d.hid),h=S.horses.find(x=>x.id===id);return h?[h._o,...(h._s||[]).map(x=>x.uid),...(d.list||[]).map(x=>x.uid)]:[...(d.to||[])]}
+  if(a==='connect')return[...S.conn.out.map(x=>x.uid),...linked().map(x=>x.uid)];
+  return[d.uid];
+}
+function tell(kind,L){
+  if(!NAWEBE||!S.user||!S.rts)return;
+  for(const u of new Set(L))if(u&&u!==S.user.uid&&S.rts[u]){const t=S.rts[u];fetch(RT+t+'.json',{method:'POST',body:JSON.stringify({d:kind,t:{'.sv':'timestamp'}}),credentials:'omit'}).then(r=>r.json()).then(r=>{if(r&&r.name)setTimeout(()=>rtDel(t,r.name),3e4)}).catch(()=>{})}
+}
+setInterval(rtSync,700);document.addEventListener('visibilitychange',rtSync);
 let lastTry=0,sayQ=Promise.resolve();
 const newCid=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>(x%36).toString(36)).join('');
 async function say(d){
@@ -1095,6 +1187,8 @@ async function say(d){
 }
 function push(m,g){
   m._w=1;delete m._f;if(S.box[g])order(S.box[g]);if(g===S.gid&&S.tab==='chat')drawMsgs(true);snapNow();
+  const l0=rtOf(g);if(l0)tell('n'+l0.t.slice(0,10),members(g));
+  rtSend(g,{y:'m',c:m.c,uid:m.uid,text:m.text,...(m.voice?{voice:m.voice,dur:m.dur}:{})});
   sayQ=sayQ.then(async()=>{const me=S.user&&S.user.uid;if(!me||m.uid!==me)return;
     try{const r=await call('say',{text:m.text,...(m.voice?{voice:m.voice,dur:m.dur}:{}),g,c:m.c});delete m._w;m._n=Date.now();const L=S.box[g];if(L){S.box[g]=L.filter(x=>x===m||x.id!==r.id);if(!S.box[g].includes(m))S.box[g].push(m)}Object.assign(m,{id:r.id,at:r.at,text:r.text});if(S.box[g])order(S.box[g])}
     catch(e){delete m._w;m._f=msgOf(e)}
@@ -1191,8 +1285,9 @@ c_black:[250,'Vraník'],c_chest:[250,'Ryzák'],c_grey:[300,'Šiml'],c_buck:[350,
 const GROUPS=[['x','Rámiky na fotky','Kúpený rámik si vyberieš pri fotke koňa aj pri svojej fotke.'],['b','Odznaky k menu','Odznak uvidia tvoji priatelia a ľudia v chatoch.'],['t','Tituly','Titul sa ukáže vedľa mena v chate.'],['c','Kone do hry','Vyber si, na kom budeš skákať.']];
 async function shopDo(act,id){
   const slot=id[0],eq=S.player.eq[slot]===id;
+  let fast=0;if(NAWEBE){const P=S.player,c=(SHOP[id]||[])[0];if(act==='buy'){if(P.own.includes(id)||P.cr<c)return;P.own=[...P.own,id];P.cr-=c}else P.eq={...P.eq,[slot]:eq?'':id};fast=1;toast(act==='buy'?'Je to tvoje! 🎉':'Nastavené ✓');vShop();acting++}
   try{const r=await call(act,act==='buy'?{item:id}:{slot,item:eq?'':id});got(r);const u=S.users.find(x=>x.uid===S.user.uid);if(u){u.b=S.player.eq.b;u.t=S.player.eq.t}
-    toast(act==='buy'?'Je to tvoje! 🎉':'Nastavené ✓');vShop()}catch(e){toast(msgOf(e))}
+    if(!fast)toast(act==='buy'?'Je to tvoje! 🎉':'Nastavené ✓');vShop()}catch(e){toast(msgOf(e));if(fast){dirty=true;setTimeout(()=>refresh().then(vShop),60)}}finally{if(fast)acting--}
 }
 function vShop(){
   const P=S.player,box=$('#shop');if(!box)return;$('#coins').textContent=cr(P.cr)+' 🥕';
