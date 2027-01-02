@@ -106,7 +106,7 @@ main>*{min-width:0}
 .nut .val{font-variant-numeric:tabular-nums;font-size:14px;color:var(--soft)}
 .nut .val+.val{text-align:right}
 .tag{font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;white-space:nowrap}
-.newb{justify-self:start;display:inline-flex;align-items:center;gap:8px}.rdot{width:11px;height:11px;border-radius:50%;background:#d92020;flex:none}
+.offd summary::after{content:'▼';margin-left:auto;font-size:13px}.offd summary::-webkit-details-marker{display:none}.offd summary{list-style:none;min-height:48px;display:flex;align-items:center;cursor:pointer;color:var(--soft);font-weight:600}[data-zle]{border-color:#c02020!important;box-shadow:0 0 0 2px #c0202055!important}.badm{display:block;margin-top:5px;font-weight:600}.org{font-size:12px!important;font-weight:300!important;letter-spacing:.01em;color:var(--soft)!important;gap:5px!important}:root[data-theme=dark] .org{color:#fff!important}.newb{justify-self:start;display:inline-flex;align-items:center;gap:8px}.rdot{width:11px;height:11px;border-radius:50%;background:#d92020;flex:none}
 .nw{border:1px solid var(--line);border-radius:calc(var(--r)*.7);padding:13px 14px;display:grid;gap:4px}.nwh,.nwr{display:grid;grid-template-columns:26px 1fr 62px 62px;gap:8px;align-items:center}.nwh{grid-template-columns:1fr 62px 62px;color:var(--soft);font-size:13.5px;text-align:right}.nwr{min-height:44px;border-top:1px solid var(--line);color:var(--ink);font-size:16px}.nwr input{width:22px;height:22px;margin:0}.nwr>span:nth-child(3),.nwr b{text-align:right}.nwr small{color:var(--soft);margin-left:5px}.nwb{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .org{justify-self:start;display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--ink);line-height:1.25}.orgs{display:flex;flex-wrap:wrap;gap:6px 14px}
 .oi{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;box-shadow:0 1px 2px #0005}.oi svg{width:15px;height:15px}.oi.big{width:42px;height:42px}.oi.big svg{width:27px;height:27px}
@@ -548,9 +548,9 @@ const horse=()=>S.horses.find(h=>h.id===S.hid)||S.horses[0];
 /* vlastná úprava zabudovaného krmiva (base) ho nahradí všade */
 /* zdieľaný kôň sa počíta s výrobkami svojho majiteľa */
 /* základné krmivá: čo správca alebo poverený človek upravil, platí pre každého, kto si krmivo neupravil sám. Poznámka z cudzej úpravy neprichádza, vtedy ostáva pôvodné upozornenie bez vety o priemeroch. */
-const bases=()=>BASE.map(b=>{const d=(S.base||{})[b.id];return d?{...b,...d,id:b.id,src:'spol',note:d.note!=null?d.note:(b.note||'').replace(/^Priemerné hodnoty[^.]*\.\s*/,'')}:b}).concat(Object.entries(S.base||{}).filter(([id])=>!BASE.some(b=>b.id===id)).map(([id,d])=>({...d,id,src:'spol',extra:1,note:d.note||''})));
+const bases=()=>BASE.map(b=>{const d=(S.base||{})[b.id];return d&&d.cist?{...b,off:d.off}:d?{...b,...d,id:b.id,src:'spol',note:d.note!=null?d.note:(b.note||'').replace(/^Priemerné hodnoty[^.]*\.\s*/,'')}:b}).concat(Object.entries(S.base||{}).filter(([id])=>!BASE.some(b=>b.id===id)).map(([id,d])=>({...d,id,src:'spol',extra:1,note:d.note||''})));
 /* krmivo pridané do východzích z ponuky: kto má jeho kópiu alebo je jeho autor, nevidí ho vo výbere dvakrát */
-const listed=(P,h)=>P.filter(p=>!p.extra||p.own||(h||{ration:[]}).ration.some(r=>r.pid===p.id)||!p.off&&!P.some(q=>q.pub===p.id||q.from===p.id));
+const listed=(P,h)=>P.filter(p=>!p.extra&&!p.off||p.own||(h||{ration:[]}).ration.some(r=>r.pid===p.id)||!p.off&&!P.some(q=>q.pub===p.id||q.from===p.id));
 const products=h=>{const L=h&&h._o&&h._o!==S.user.uid?S.foreign[h._o]||[]:S.products;return[...bases().filter(b=>!b.extra||!L.some(p=>p.id===b.id)).map(b=>{const o=L.find(p=>p.base===b.id);return o?{soak:b.soak,...o,own:o.id,id:b.id,extra:b.extra}:b}),...L.filter(p=>!p.base).map(p=>{const d=p.pub&&(S.base||{})[p.pub];if(!d||d.off)return{...p,own:p.id};const{at,by,note,off,...v}=d;return{...p,...v,own:p.id,dflt:1}})]};
 const prod=(id,h)=>products(h).find(p=>p.id===id);
 const num=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)&&n>=0?n:null};
@@ -660,7 +660,7 @@ function vEval(h){
 /* pôvod krmiva: rovnaký symbol v dávke, vo výrobkoch, v ponuke aj vo výbere */
 const ORG={app:['Východzie z appky','<path d="M7.5 4.5C5 8 4.6 12 6.4 15.4 7.6 17.700 9.600 19 12 19s4.400-1.300 5.600-3.600C19.400 12 19 8 16.500 4.5"/><path d="M5.800 4.500h3.400M14.800 4.500h3.4"/>','#14755a'],user:['Od iného používateľa','<circle cx="9" cy="8.5" r="3.2"/><path d="M3.200 19c.3-3.600 2.600-5.600 5.800-5.600s5.500 2 5.800 5.6"/><path d="M15.300 5.600a3 3 0 0 1 0 5.800M17.300 13.900c2.100.7 3.300 2.400 3.500 5.1"/>','#1f63c4'],edit:['Moja úprava','<path d="M5 19l1-4.200L15.800 5l3.200 3.200L9.200 18z"/><path d="M13.500 7.300l3.200 3.2"/>','#c04a10'],mine:['Moje krmivo','<path d="M12 4.200l2.400 4.900 5.400.8-3.900 3.800.9 5.400-4.800-2.500-4.800 2.500.9-5.400-3.900-3.800 5.400-.8z"/>','#a62a78'],owner:['Od majiteľa koňa','<circle cx="8.2" cy="15.3" r="3.9"/><path d="M11 12.500l7.800-7.800M15.500 8l2.800 2.8"/>','#6a3fc0'],rec:['Admin odporúča','<path d="M5.500 12.600l4.300 4.300 8.900-9.7"/>','linear-gradient(145deg,#fff0a6,#f2c230 42%,#c98a0c)']};
 const oi=(k,c='')=>`<span class="oi ${c}" style="background:${ORG[k][2]}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="${k==='rec'?'#4a2b00':'#fff'}" stroke-width="${k==='rec'?3.2:2.3}" stroke-linecap="round" stroke-linejoin="round">${ORG[k][1]}</svg></span>`;
-const orgOf=(p,h)=>p.dflt?'app':p.pub||p.off&&!p.own?'user':!p.own?'app':h&&h._o&&h._o!==S.user.uid?'owner':p.base?'edit':'mine';
+const orgOf=(p,h)=>p.dflt?'app':p.pub||p.off&&p.extra&&!p.own?'user':!p.own?'app':h&&h._o&&h._o!==S.user.uid?'owner':p.base?'edit':'mine';
 const tagO=k=>`<span class="org">${oi(k)}${ORG[k][0]}</span>`,isRec=p=>!!(S.rec||{})[p.pub||p.own||p.id];
 const org=(k,rec)=>rec&&k==='user'?`<span class="orgs">${tagO(k)}${tagO('rec')}</span>`:tagO(k);
 /* výber krmiva do dennej dávky: hľadanie, filter podľa pôvodu a veľké riadky */
@@ -744,8 +744,29 @@ function newsForm(id){
     takeVals(p,x,k==='all'?x.D.map(d=>d.k):k==='sel'?sel:[]);toast(k==='keep'?'Ostávajú tvoje hodnoty':'Nové hodnoty sú prevzaté ✓');const t=dlg.scrollTop;newsForm();dlg.scrollTop=t;dot()};
   dlg.addEventListener('close',()=>{dlg.onclick=null},{once:true});if(!dlg.open){dlg.showModal();dlg.scrollTop=0}
 }
+const isAdm=()=>S.user&&S.user.krm,defId=p=>{const i=p.dflt?p.pub:p.id;return bases().some(b=>b.id===i&&!b.off)?i:null};
+async function hideBase(id,off){await queue;const r=await call('zakladskry',{id,off:off?1:0});S.base=r.base;snap();tell('d',linked().map(u=>u.uid))}
+async function dropBase(id){
+  const p=prod(id),i=p&&defId(p);if(!i)return;
+  if(!await askDel('Krmivo z appky: '+p.name,'Zmizne z výberu všetkým. Kto ho má v dávke, tomu ostane aj s hodnotami. Vrátiť sa dá dole v časti Odstránené z appky.'))return;
+  try{await hideBase(i,1);toast(p.own?'Odstránené z appky. Tebe ostala tvoja verzia.':'Odstránené z appky ✓');render()}catch(e){toast(msgOf(e))}
+}
+async function backBase(id){try{await hideBase(id,0);toast('Krmivo je späť v appke ✓');render()}catch(e){toast(msgOf(e))}}
+/* Vulgarizmy pri krmivách („píca“ s dlhým í je české krmivo, tá smie): pozná tvary, odvodeniny, písanie bez dĺžňov, s číslicami aj s medzerami medzi písmenami. */
+const HRUBE=/kokot|^kkot|^chuj(?!av)|^(?:do|na)chuja$|pizd|jeb|kurv(?!atur)|zmrd|^(?:do|na|v|z)?pic(?:a|e|i|u|o|ou|am|iam|ach|iach|ami|ka|ky|ke|ku|kou|iek|us|usi|usa|usovia|ny|na|ne)$|^(?:do|na|v|z)?pic(?:ovin|usk|ifuk|oviny)|^(?:do|na|vy|za|roz)picen|^kunda?$|^kund(?:e|u|y|am|ach|ami|ou|ick.*)$|^kurev|^(?:vy|za|do|po|o|na|pre|ne|pri)?mrd(?!l)|^(?:vy|za|do|po|o|na|pre|pri|u|ob|od|roz|z)?sra(?:t|l|c|n(?!d|k)|j(?:te|me)?$)|^(?:vy|na|do|po|za|pre|od|roz)ser(?:em|es|ie|iem|ies|ieme|iete|u|a|al|ak|ali|ala|at|an.*)?$|^hovn|^hovienk|^(?:do|vy|o|na|roz)?prdel|^rit(?:i|ou|ny|na|ne|ka|ku|ky|kou)?$|^dori[t]i$|^(?:vy|o|za|pre|na|po)?suka(?:t|l|m|s|j|n|c)|^suka$|^curak|^curac(?!ao)|^buzer|^buzn|^buzik|^hajze?l|^debil|^idiot|^kreten|^imbecil|^fuck(?!a$|ov)|^motherfuck|^shit(?!ak)|^bitch/;
+function vulgar(t){
+  const C={'0':'o','1':'i','3':'e','4':'a','5':'s','@':'a','$':'s','w':'v'};
+  let s=String(t==null?'':t).toLowerCase().normalize('NFC').replace(/píc/g,' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/(^|[^a-z0-9])kkt(?![a-z])/g,'$1kokot');
+  s=s.replace(/[a-z0-9@$]+/g,w=>/[a-z]/.test(w)?w.replace(/[01345@$w]/g,c=>C[c]):w);
+  s=s.replace(/(^|[^a-z])((?:[a-z][\s.,_*\-]+){2,}[a-z])(?![a-z])/g,(m,a,b)=>a+b.replace(/[^a-z]/g,'')).replace(/([a-z])[.*_]+(?=[a-z])/g,'$1');
+  return s.split(/[^a-z]+/).some(w=>HRUBE.test(w)||HRUBE.test(w.replace(/(.)\1+/g,'$1')));
+}
+const ZLE='Neplatný údaj: nevhodné slovo. Uprav ho, prosím.';
+function badWord(el){
+  const z=vulgar(el.value),m=el.parentNode.querySelector('.badm');el.toggleAttribute('data-zle',z);if(z)el.setAttribute('aria-invalid','true');else el.removeAttribute('aria-invalid');
+  if(!z&&m)m.remove();if(z&&!m){const s=document.createElement('small');s.className='err badm';s.setAttribute('role','alert');s.textContent=ZLE;el.after(s)}return z}
 function vProds(){
-  return`<section class="card"><div class="row"><h2>Výrobky</h2><button class="btn" data-tab="ration">Späť na dávku</button><button class="btn main" data-act="newProd">+ Nové krmivo</button></div><button class="btn" data-act="offers">🧺 Ponuka od používateľov</button><p class="soft">Zadaj hodnoty z etikety alebo z rozboru sena. Úprava sa hneď prejaví vo všetkých tvojich dávkach.</p>${S.user.krm&&bases().some(b=>!['seno','senaz','pasa'].includes(b.id)&&S.products.some(p=>p.base===b.id&&(vSig(p)!==vSig(b)||p.name!==b.name)))?'<div class="find info"><b>Máš vlastné úpravy základných krmív</b><span>Zatiaľ platia len pre teba.</span><button class="btn mini" data-act="zaklad" style="justify-self:start">Nastaviť ako východzie pre všetkých</button></div>':''}${listed(products()).map(p=>`<div class="nut row" style="padding-top:10px"><div style="flex:1 1 200px"><h3>${esc(p.name)}</h3>${org(orgOf(p),isRec(p))}<p class="soft">${KIND[p.kind]}${p.pub?S.gone[p.pub]?' · <b class="err">z ponuky odstránené</b>':'':p.own?(S.offers[p.own]?S.offers[p.own].st==='ok'?' · v ponuke pre ostatných':' · správca odstránil z ponuky':''):' · '+(p.src==='spol'?(p.extra?'pridané ':'hodnoty upravené ')+when(p.at).split(' ').slice(0,-1).join(' ')+(p.by?' · '+esc(p.by):''):p.src==='maker'?'hodnoty výrobcu':'priemerné hodnoty')}</p></div><button class="btn" data-act="editProd" data-id="${esc(p.id)}">Upraviť</button>${p.own||p.src==='spol'?'':originBox(p.id)}${newTag(p)}</div>`).join('')}</section>`;
+  return`<section class="card"><div class="row"><h2>Výrobky</h2><button class="btn" data-tab="ration">Späť na dávku</button><button class="btn main" data-act="newProd">+ Nové krmivo</button></div><button class="btn" data-act="offers">🧺 Ponuka od používateľov</button><p class="soft">Zadaj hodnoty z etikety alebo z rozboru sena. Úprava sa hneď prejaví vo všetkých tvojich dávkach.</p>${S.user.krm&&bases().some(b=>!['seno','senaz','pasa'].includes(b.id)&&S.products.some(p=>p.base===b.id&&(vSig(p)!==vSig(b)||p.name!==b.name)))?'<div class="find info"><b>Máš vlastné úpravy základných krmív</b><span>Zatiaľ platia len pre teba.</span><button class="btn mini" data-act="zaklad" style="justify-self:start">Nastaviť ako východzie pre všetkých</button></div>':''}${listed(products()).map(p=>`<div class="nut row" style="padding-top:10px"><div style="flex:1 1 130px;min-width:0"><h3>${esc(p.name)}</h3>${org(orgOf(p),isRec(p))}<p class="soft">${KIND[p.kind]}${p.pub?S.gone[p.pub]?' · <b class="err">z ponuky odstránené</b>':'':p.own?(S.offers[p.own]?S.offers[p.own].st==='ok'?' · v ponuke pre ostatných':' · správca odstránil z ponuky':''):' · '+(p.src==='spol'?(p.extra?'pridané ':'hodnoty upravené ')+when(p.at).split(' ').slice(0,-1).join(' ')+(p.by?' · '+esc(p.by):''):p.src==='maker'?'hodnoty výrobcu':'priemerné hodnoty')}</p></div><button class="btn" data-act="editProd" data-id="${esc(p.id)}">Upraviť</button>${isAdm()&&defId(p)?`<button class="btn bad trash" data-act="dropBase" data-id="${esc(p.id)}" aria-label="Odstrániť z appky: ${esc(p.name)}">${ITRASH}</button>`:''}${p.own||p.src==='spol'?'':originBox(p.id)}${newTag(p)}</div>`).join('')}${(L=>L.length?`<details class="offd"><summary>Odstránené z appky (${L.length})</summary>${L.map(b=>`<div class="nut row" style="padding-top:10px"><div style="flex:1 1 180px"><h3>${esc(b.name)}</h3></div><button class="btn" data-act="backBase" data-id="${esc(b.id)}">Vrátiť</button></div>`).join('')}</details>`:'')(isAdm()?bases().filter(b=>b.off):[])}</section>`;
 }
 
 /* ===== FORMULÁRE ===== */
@@ -892,7 +913,7 @@ function prodForm(id,horseTo,back){
   ${horseTo?`<label class="check"><input type="checkbox" name="dodavky" checked>Hneď ho pridať aj do dávky: ${esc(horseTo.name)}</label>`:''}
   <div><h3>Vlastné prvky</h3><p class="soft">Čo v zozname nie je, napríklad biotín, omega-3 alebo glukozamín. Appka ich spočíta zo všetkých krmív.</p><div id="xs">${(p.x||[]).map(([n,u,a])=>xrow(n,u,a)).join('')}</div><button type="button" class="btn mini" id="xadd" style="margin-top:8px">+ Pridať prvok</button></div>
   <div class="grid"><label>Dávka výrobcu od (g/deň)<input name="min" inputmode="decimal" value="${val(p.min)}"></label><label>Dávka výrobcu do (g/deň)<input name="max" inputmode="decimal" value="${val(p.max)}"></label></div><label>Poznámka, upozornenia z etikety<textarea name="note" rows="3" maxlength="1000">${esc(p.note||'')}</textarea></label><label>Odkiaľ sú hodnoty<select name="zdroj">${opts({'':'Neuvedené',...ZDROJ},p.zdroj||'')}</select></label>${bid&&S.user.krm?`<label class="check" style="align-items:flex-start"><input type="checkbox" name="zaklad" ${['seno','senaz','pasa'].includes(id)&&p.src!=='spol'?'':'checked'}><span>Použiť ako východzie hodnoty pre všetkých<small class="soft" style="display:block">Uvidí ich každý, kto si toto krmivo neupravil sám, aj s poznámkou.${p.kind==='forage'?' Rozbor konkrétneho sena alebo pasienku si radšej nechaj len pre seba, u iných to sedieť nebude.':''}</small></span></label>`:''}${S.user.role==='host'?'':S.offers[p.own]&&S.offers[p.own].st!=='ok'?`<div class="find low"><b>Správca odstránil toto krmivo z ponuky</b><span>${esc(S.offers[p.own].why)}</span></div>`:`<label class="check" style="align-items:flex-start"><input type="checkbox" name="offer" ${S.offers[p.own]?'checked':''}><span>Ponúknuť aj ostatným používateľom<small class="soft" style="display:block">Uvidia názov a zloženie. Tvoje meno ani poznámku nie. Čo nevieš, nechaj prázdne. Nula znamená, že krmivo látku neobsahuje.${p.pub?' Toto krmivo je z ponuky, ponúknuť sa dá až po zmene hodnôt.':''}</small></span></label>`}`,
-  async d=>{if(!d.get('name').trim())return'Doplň názov.';const o={id:p.own||uid('p'),name:d.get('name').trim(),kind:d.get('kind'),unit:d.get('unit'),src:'own',v:{},note:d.get('note').trim(),zdroj:d.get('zdroj')||''};if(builtin)o.base=id;
+  async d=>{if(!d.get('name').trim())return'Doplň názov.';{const z=[F.elements.name,F.elements.note,...F.querySelectorAll('[data-xn]')].filter(badWord)[0];if(z){z.scrollIntoView({block:'center'});z.focus();return ZLE}}const o={id:p.own||uid('p'),name:d.get('name').trim(),kind:d.get('kind'),unit:d.get('unit'),src:'own',v:{},note:d.get('note').trim(),zdroj:d.get('zdroj')||''};if(builtin)o.base=id;
     for(const[k,t]of[['dm','Sušina'],['min','Dávka od'],['max','Dávka do'],['starch','Škrob'],['sugar','Cukor'],...N.map(n=>['v_'+n[0],n[1]])]){const s=d.get(k).trim(),x=s===''?null:num(s);if(s!==''&&(x==null||!/^[\d\s]*[.,]?\d*$/.test(s)))return t+': zadaj číslo.';if(k.startsWith('v_'))o.v[k.slice(2)]=x;else o[k]=x}
     if(o.dm!=null&&(o.dm<=0||o.dm>100))return'Sušina má byť od 1 do 100 %.';if([...['ca','p','mg','na','k','cp','lys'].map(k=>o.v[k]),o.starch,o.sugar].some(x=>x>1000))return'Niektorá hodnota je viac než 1000 g na kg. Skontroluj jednotky.';
     o.x=[];for(const r of F.querySelectorAll('.xrow')){const n=r.querySelector('[data-xn]').value.trim().replace(/\|/g,' '),a=r.querySelector('[data-xa]').value.trim(),u=r.querySelector('[data-xu]').value;if(!n&&!a)continue;if(!n)return'Pomenuj vlastný prvok.';const v=num(a);if(v==null)return n+': zadaj množstvo na 1 kg.';if(N.some(q=>q[1].toLowerCase()===n.toLowerCase()))return n+': tento prvok už je v Zložení, zadaj ho tam.';o.x.push([n,u,v])}
@@ -908,6 +929,7 @@ function prodForm(id,horseTo,back){
     if(horseTo&&d.get('dodavky'))save('horse',{...horseTo,ration:[...horseTo.ration,{pid:o.id,m:[0,0,0]}]})},
   p.own?{t:builtin?'Zmazať moje hodnoty':'Zmazať výrobok',q:builtin?'Tvoje hodnoty pre: '+p.name:p.name,note:builtin?'Vrátia sa východzie hodnoty.':'Odoberie sa aj zo všetkých kŕmnych dávok.',f:()=>{remove('product',p.own);if(!builtin)S.horses.filter(h=>can(h)&&h.ration.some(r=>r.pid===id)).forEach(h=>save('horse',{...h,ration:h.ration.filter(r=>r.pid!==id)}))}}:builtin&&S.user.krm&&p.src==='spol'?{t:p.extra?'Zrušiť z východzích krmív':'Zrušiť úpravu pre všetkých',q:(p.extra?'Východzie krmivo: ':'Úprava pre: ')+p.name,note:p.extra?'Zmizne z výberu. Kto ho má v dávke, tomu ostane.':'Všetkým sa vrátia pôvodné hodnoty z appky.',f:async()=>{const r=await call('zakladzmaz',{id});S.base=r.base;snap();tell('d',linked().map(u=>u.uid))}}:null);
   const q=x=>F.querySelector(x),box=t=>{q('#lbox').hidden=false;if(t!=null)q('#ltx').value=t},say=t=>q('#lst').textContent=t,what=()=>(F.elements.name.value.trim()||'krmivo pre kone')+' zloženie analytické zložky vitamíny minerály na 1 kg',link=()=>q('#lg').href='https://www.google.com/search?q='+encodeURIComponent(what());link();F.elements.name.addEventListener('input',link);
+  let zt=0;F.addEventListener('input',e=>{const t=e.target;if(t.name==='name'||t.name==='note'||'xn'in t.dataset){clearTimeout(zt);if(t.hasAttribute('data-zle'))badWord(t);else zt=setTimeout(()=>badWord(t),350)}});
   let offL=[],pubO=null;const offHit=t=>{const w=plain(t).split(/[^a-z0-9.]+/).filter(x=>x.length>1);return offL.filter(o=>o.id!==p.pub&&!o.mine&&(!w.length||w.every(x=>plain(o.d.name).includes(x.slice(0,Math.max(3,x.length-1)))))).sort((a,b)=>(b.rec||0)-(a.rec||0)||b.n-a.n).slice(0,w.length?30:8)};
   const num3=(a,b,c)=>`bielkoviny ${a==null?'neuvedené':fmt(a)+' g'} · vápnik ${b==null?'neuvedený':fmt(b)+' g'} · cukor ${c==null?'neuvedený':fmt(c)+' g'} na kg`;
   let rf='',rn=25;
@@ -1036,7 +1058,7 @@ async function restore(file){
     dlg.querySelectorAll('.dbar button').forEach(x=>x.disabled=false)});
 }
 /* správca: úrovne ľudí a zabudnuté PIN-y */
-const ROLES={clen:'Člen',host:'Hosť',spravca:'Správca',blok:'Zablokovaný'};
+const ROLES={clen:'Člen',krm:'Správca krmív',host:'Hosť',spravca:'Správca',blok:'Zablokovaný'};
 async function zakladForm(u,back){
   dlg.innerHTML='<p role="status">Načítavam…</p>';if(!dlg.open)dlg.showModal();let D;
   try{await queue;D=await call('zakladod',{uid:u||''})}catch(e){dlg.innerHTML=`<p class="err">${esc(msgOf(e))}</p>`;return}
@@ -1047,17 +1069,22 @@ async function zakladForm(u,back){
   async d=>{const ids=d.getAll('id');if(!ids.length)return D.list.length?'Vyber aspoň jedno krmivo.':'';const r=await call('zakladod',{uid:u||'',ids});S.base=r.base;if(!u)S.products=S.products.filter(p=>!ids.includes(p.base));snap();tell('d',linked().map(x=>x.uid));toast('Platí pre všetkých ✓')});
   F.querySelector('[type=submit]').textContent='Nastaviť ako východzie';F.querySelector('[type=submit]').hidden=!D.list.length;
 }
+const lvl=c=>c.role==='clen'&&c.krm?'krm':c.role;
 async function peopleForm(){
   dlg.innerHTML='<p>Načítavam…</p>';if(!dlg.open)dlg.showModal();
   try{const L=await call('people');
-    dlg.innerHTML=`<div style="display:grid;gap:16px"><h2>Ľudia a úrovne</h2><p class="soft"><b>Člen</b> pridáva svoje kone a zdieľa ich. <b>Hosť</b> vidí len kone, ktoré mu niekto zdieľa, hodí sa pre kováča či veterinára. <b>Správca</b> navyše mení úrovne a PIN-y. <b>Zablokovaný</b> sa neprihlási, jeho údaje ostanú. Cudzie kone nevidí ani správca, kým mu ich majiteľ nezdieľa. Do súkromných chatov nevidí.</p>${L.length>8?'<label>Hľadať<input id="pq" autocomplete="off" placeholder="Meno alebo e-mail"></label>':''}${L.map(c=>`<div data-s="${esc((c.name+' '+c.email).toLowerCase())}" class="nut" style="padding-top:12px;display:grid;gap:8px"><div><b>${esc(c.name)}</b><p class="soft">${esc(c.email)}</p></div>${c.uid===S.user.uid?'<p>Správca (ty)</p>':`<div class="row"><label style="flex:1 1 150px">Úroveň<select data-uid="${esc(c.uid)}">${opts(ROLES,c.role)}</select></label><button type="button" class="btn mini" data-reset="${esc(c.uid)}">Nový PIN</button></div><label class="check"><input type="checkbox" data-hist="${esc(c.uid)}" ${c.hist?'checked':''} ${c.role==='spravca'?'disabled':''}>Vidí „Kto čo zmenil“</label>${c.role==='clen'?`<label class="check"><input type="checkbox" data-krm="${esc(c.uid)}" ${c.krm?'checked':''}>Správca krmív: mení východzie hodnoty a odporúča ✅</label><button type="button" class="btn mini" data-kod="${esc(c.uid)}" style="justify-self:start">Pozrieť úpravy krmív</button>`:''}<p class="find info" hidden></p>`}</div>`).join('')}<div class="nut" style="padding-top:12px;display:grid;gap:8px"><b>Vstupný kód</b><p id="kod" class="soft">Na vytvorenie účtu bez pozvánky. Kto má kód od kamarátky, tento nepotrebuje.</p><div class="btns"><button type="button" class="btn mini" id="kshow">Ukázať kód</button><button type="button" class="btn mini" id="knew">Nový kód</button></div></div><p class="err" role="alert" hidden></p></div>`;onX=()=>refresh();
+    dlg.innerHTML=`<div style="display:grid;gap:16px"><h2>Ľudia a úrovne</h2><p class="soft"><b>Člen</b> pridáva svoje kone a zdieľa ich. <b>Správca krmív</b> je člen, ktorý navyše mení východzie hodnoty, odporúča krmivá ako admin a odstraňuje nadbytočné. <b>Hosť</b> vidí len kone, ktoré mu niekto zdieľa, hodí sa pre kováča či veterinára. <b>Správca</b> má všetky práva ako ty, aj úrovne a PIN-y. <b>Zablokovaný</b> sa neprihlási, jeho údaje ostanú. Cudzie kone nevidí ani správca, kým mu ich majiteľ nezdieľa. Do súkromných chatov nevidí.</p>${L.length>8?'<label>Hľadať<input id="pq" autocomplete="off" placeholder="Meno alebo e-mail"></label>':''}${L.map(c=>`<div data-s="${esc((c.name+' '+c.email).toLowerCase())}" class="nut" style="padding-top:12px;display:grid;gap:8px"><div><b>${esc(c.name)}</b><p class="soft">${esc(c.email)}</p></div>${c.uid===S.user.uid?'<p>Správca (ty)</p>':`<div data-who="${esc(c.uid)}" style="display:grid;gap:8px"><label>Úroveň<select data-role>${opts(ROLES,lvl(c))}</select></label><label class="check"><input type="checkbox" data-hist ${c.hist?'checked':''} ${c.role==='spravca'?'disabled':''}>Vidí „Kto čo zmenil“</label><button type="button" class="btn main" data-usave hidden>Uložiť</button><div class="center"><button type="button" class="btn mini" data-reset="${esc(c.uid)}">Nový PIN</button>${['clen','krm'].includes(lvl(c))?`<button type="button" class="btn mini" data-kod="${esc(c.uid)}">Pozrieť úpravy krmív</button>`:''}</div></div><p class="find info" hidden></p>`}</div>`).join('')}<div class="nut" style="padding-top:12px;display:grid;gap:8px"><b>Vstupný kód</b><p id="kod" class="soft">Na vytvorenie účtu bez pozvánky. Kto má kód od kamarátky, tento nepotrebuje.</p><div class="btns"><button type="button" class="btn mini" id="kshow">Ukázať kód</button><button type="button" class="btn mini" id="knew">Nový kód</button></div></div><p class="err" role="alert" hidden></p></div>`;onX=()=>refresh();
     const kd=async f=>{try{const r=await call('code',{fresh:f});dlg.querySelector('#kod').innerHTML=`Vstupný kód: <b style="font-size:20px;letter-spacing:.08em">${esc(r.code)}</b>${f?'<br>Starý kód už neplatí, účty fungujú ďalej.':''}`}catch(e){bad(e)}};
     const pq=dlg.querySelector('#pq');if(pq)pq.oninput=()=>dlg.querySelectorAll('[data-s]').forEach(x=>x.hidden=!x.dataset.s.includes(pq.value.trim().toLowerCase()));
     dlg.querySelector('#kshow').onclick=()=>kd(0);dlg.querySelector('#knew').onclick=e=>{if(!e.target.dataset.s){e.target.dataset.s=1;e.target.textContent='Naozaj nový kód?';return}e.target.hidden=true;kd(1)};
     const er=dlg.querySelector('.err'),bad=x=>{er.textContent=msgOf(x);er.hidden=false};
-    dlg.querySelectorAll('[data-uid]').forEach(x=>x.onchange=async()=>{try{await call('role',{uid:x.dataset.uid,role:x.value});toast('Úroveň je zmenená ✓')}catch(e){bad(e)}});
-    dlg.querySelectorAll('[data-hist]').forEach(x=>x.onchange=async()=>{try{await call('hist',{uid:x.dataset.hist,on:x.checked?1:0});toast('Uložené ✓')}catch(e){x.checked=!x.checked;bad(e)}});
-    dlg.querySelectorAll('[data-krm]').forEach(x=>x.onchange=async()=>{try{await call('krm',{uid:x.dataset.krm,on:x.checked?1:0});tell('d',[x.dataset.krm]);toast('Uložené ✓')}catch(e){x.checked=!x.checked;bad(e)}});
+    dlg.querySelectorAll('[data-who]').forEach(w=>{
+      const c=L.find(x=>x.uid===w.dataset.who),r=w.querySelector('[data-role]'),h=w.querySelector('[data-hist]'),b=w.querySelector('[data-usave]');
+      const ch=()=>{h.disabled=r.value==='spravca';b.hidden=r.value===lvl(c)&&(h.disabled||h.checked===!!c.hist)};r.onchange=h.onchange=ch;
+      b.onclick=async()=>{b.disabled=true;er.hidden=true;try{
+        if(r.value!==lvl(c)){await call('role',{uid:c.uid,role:r.value});c.krm=r.value==='krm'||r.value==='spravca';c.role=r.value==='krm'?'clen':r.value}
+        if(!h.disabled&&h.checked!==!!c.hist){await call('hist',{uid:c.uid,on:h.checked?1:0});c.hist=h.checked}
+        tell('d',[c.uid]);ch();toast(c.name+': '+ROLES[lvl(c)]+' ✓')}catch(e){bad(e);er.scrollIntoView({block:'center'})}finally{b.disabled=false}}});
     dlg.querySelectorAll('[data-kod]').forEach(x=>x.onclick=()=>zakladForm(x.dataset.kod,()=>peopleForm()));
     dlg.querySelectorAll('[data-reset]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='Naozaj nový PIN?';return}b.disabled=true;try{const r=await call('resetpin',{uid:b.dataset.reset}),p=b.closest('.nut').querySelector('.find');p.innerHTML=`<span>Dočasný PIN: <b style="display:inline">${esc(r.pin)}</b>. Pošli ho len ${esc(r.name)}. Po prihlásení si ho má zmeniť v Nastaveniach.</span>`;p.hidden=false;b.hidden=true}catch(e){bad(e);b.disabled=false}}});
   }catch(e){dlg.innerHTML=`<p class="err">${esc(msgOf(e))}</p>`}
@@ -1077,11 +1104,21 @@ function entryForm(e){
 }
 function login(msg,reg){
   $('#nav').hidden=true;$('#reload').hidden=true;
-  app.innerHTML=`<section class="card login"><h2>${reg?'Vytvoriť účet':'Prihlásenie'}</h2>${msg?`<p class="soft">${esc(msg)}</p>`:''}<form id="lf" novalidate style="display:grid;gap:12px">${reg?'<label>Prezývka (uvidia ju len ľudia, s ktorými sa spojíš)<input name="name" autocomplete="nickname" maxlength="30"></label>':''}<label>E-mail<input name="email" type="email" autocomplete="username"></label><label>PIN (6 až 8 číslic)<input name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="${reg?'new-password':'current-password'}"></label>${reg?'<label>Kód od kamarátky alebo správcu<input name="code" autocomplete="off" autocapitalize="characters" value="'+esc(S.invite||'')+'"></label>':''}<p class="err" role="alert" hidden></p><button class="btn main">${reg?'Vytvoriť účet':'Prihlásiť sa'}</button></form><button class="btn" id="sw">${reg?'Už mám účet':'Nemám účet'}</button></section>`;
+  app.innerHTML=`<section class="card login"><h2>${reg?'Vytvoriť účet':'Prihlásenie'}</h2>${msg?`<p class="soft">${esc(msg)}</p>`:''}<form id="lf" novalidate style="display:grid;gap:12px">${reg?'<label>Prezývka (uvidia ju len ľudia, s ktorými sa spojíš)<input name="name" autocomplete="nickname" maxlength="30"></label>':''}<label>E-mail<input name="email" type="email" autocomplete="username"></label><label>PIN (6 až 8 číslic)<input name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="${reg?'new-password':'current-password'}"></label>${reg?'<label>Kód od kamarátky alebo správcu<input name="code" autocomplete="off" autocapitalize="characters" value="'+esc(S.invite||'')+'"></label>':''}<p class="err" role="alert" hidden></p><button class="btn main">${reg?'Vytvoriť účet':'Prihlásiť sa'}</button></form>${reg?'':'<button class="btn" id="fp">Zabudnutý PIN</button>'}<button class="btn" id="sw">${reg?'Už mám účet':'Nemám účet'}</button></section>`;
+  if(!reg)$('#fp').onclick=()=>forgot($('#lf').elements.email.value);
   $('#sw').onclick=()=>login('',!reg);
   $('#lf').onsubmit=async e=>{e.preventDefault();const d=new FormData(e.target),b=e.target.querySelector('button'),er=e.target.querySelector('.err');b.disabled=true;er.hidden=true;
     try{const r=reg?await run('registracia',d.get('email'),d.get('name'),d.get('pin'),d.get('code')):await run('prihlasenie',d.get('email'),d.get('pin'));store.set('token',r.token);if(reg){if(S.invite)store.set('usedK',S.invite);S.invite=''}await start(r.d)}
     catch(x){er.textContent=msgOf(x);er.hidden=false;b.disabled=false}};
+}
+function forgot(mail,sent){
+  app.innerHTML=`<section class="card login"><h2>${sent?'Nový PIN':'Zabudnutý PIN'}</h2><p class="soft">${sent?`Ak má <b>${esc(mail)}</b> účet, o chvíľu naň príde kód. Platí 15 minút. Pozri aj nevyžiadanú poštu.`:'Na e-mail, s ktorým si sa registroval(a), ti pošleme kód. Potom si nastavíš nový PIN.'}</p><form id="ff" novalidate style="display:grid;gap:12px">${sent?'<label>Kód z e-mailu<input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label><label>Nový PIN (6 až 8 číslic)<input name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label><label>Nový PIN ešte raz<input name="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>':`<label>E-mail<input name="email" type="email" autocomplete="username" value="${esc(mail||'')}"></label>`}<p class="err" role="alert" hidden></p><button class="btn main">${sent?'Uložiť nový PIN':'Poslať kód'}</button></form>${sent?'<button class="btn" id="fa">Poslať nový kód</button>':''}<button class="btn" id="fb">Späť na prihlásenie</button></section>`;
+  $('#fb').onclick=()=>login();if(sent)$('#fa').onclick=()=>forgot(mail);
+  $('#ff').onsubmit=async e=>{e.preventDefault();const d=new FormData(e.target),b=e.target.querySelector('button'),er=e.target.querySelector('.err'),no=t=>{er.textContent=t;er.hidden=false;b.disabled=false};b.disabled=true;er.hidden=true;
+    try{if(!sent){const m=d.get('email').trim();await run('zabudolPin',m);return forgot(m,1)}
+      if(!/^\d{6}$/.test(d.get('code').trim()))return no('Kód má 6 číslic.');if(d.get('pin')!==d.get('pin2'))return no('Nové PIN-y sa nezhodujú.');
+      const r=await run('obnovPin',mail,d.get('code').trim(),d.get('pin'));store.set('token',r.token);toast('Nový PIN je nastavený ✓');await start(r.d)}
+    catch(x){no(msgOf(x))}};
 }
 function pinForm(){
   form(`<h2>Zmeniť PIN</h2><label>Starý PIN<input name="old" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label><label>Nový PIN (6 až 8 číslic)<input name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label><label>Nový PIN ešte raz<input name="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>`,
@@ -1092,7 +1129,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.closest('dialog'))return;const d=b.dataset,h=horse();if(d.p)return people(b);if(d.tab==='chat'&&S.tab==='chat')S.gid=null;
   if(d.tab){S.tab=d.tab;render();scrollTo(0,0)}
   else if(d.horse){S.hid=d.horse;render()}
-  else if(d.act)({news:()=>newsForm(d.id),zaklad:()=>zakladForm(),pick:()=>h&&can(h,'edit')&&pickForm(h),offers:()=>offerForm(S.tab==='ration'&&h&&can(h)?h:null),newHorse:()=>horseForm(),editHorse:()=>horseForm(h),share:()=>shareForm(h),leave:()=>{if(b.dataset.sure){const to=[h._o];S.horses=S.horses.filter(x=>x.id!==h.id);S.hid=null;queue=queue.then(()=>call('leave',{horse:h.id,to})).catch(e=>toast(msgOf(e)));render()}else{b.dataset.sure=1;b.textContent='Naozaj? Majiteľ ťa môže pridať znova'}},play:()=>startGame(e),fold:()=>{const g=d.id,o=openG.has(g);o?openG.delete(g):openG.add(g);foldShop();if(o)$('#sh_'+g).closest('section').scrollIntoView({block:'nearest'})},remind:()=>remindForm(S.entries.find(x=>x.id===d.id)),feed:()=>feedMode(),newIdea:()=>ideaForm(),copyIdeas:()=>copyIdeas(),ideaSt:()=>ideaState(S.ideas.find(x=>x.id===d.id)),ideaDel:async()=>{if(!await askDel('Podnet: '+(S.ideas.find(x=>x.id===d.id)||{text:''}).text.slice(0,120)))return;try{S.ideas=await call('ideadel',{id:d.id})}catch(e){toast(msgOf(e))}drawIdeas()},buy:()=>shopDo('buy',d.id),equip:()=>shopDo('equip',d.id),photo:()=>photoForm(h),sample:()=>{const s=sample();S.hid=s.id;save('horse',s);render()},newProd:()=>prodForm(),ownFeed:()=>prodForm(null,h),goal:()=>goalForm(h,d.id),profile:()=>profile(),editProd:()=>prodForm(d.id),newEntry:()=>entryForm(),editEntry:()=>entryForm(S.entries.find(x=>x.id===d.id)),delRow:async()=>{const r=h.ration[+d.i],p=prod(r.pid,h);if(!await askDel((p?p.name:'Krmivo')+' z dávky',''))return;h.ration=h.ration.filter(x=>x!==r);save('horse',h);render()}})[d.act]();
+  else if(d.act)({dropBase:()=>dropBase(d.id),backBase:()=>backBase(d.id),news:()=>newsForm(d.id),zaklad:()=>zakladForm(),pick:()=>h&&can(h,'edit')&&pickForm(h),offers:()=>offerForm(S.tab==='ration'&&h&&can(h)?h:null),newHorse:()=>horseForm(),editHorse:()=>horseForm(h),share:()=>shareForm(h),leave:()=>{if(b.dataset.sure){const to=[h._o];S.horses=S.horses.filter(x=>x.id!==h.id);S.hid=null;queue=queue.then(()=>call('leave',{horse:h.id,to})).catch(e=>toast(msgOf(e)));render()}else{b.dataset.sure=1;b.textContent='Naozaj? Majiteľ ťa môže pridať znova'}},play:()=>startGame(e),fold:()=>{const g=d.id,o=openG.has(g);o?openG.delete(g):openG.add(g);foldShop();if(o)$('#sh_'+g).closest('section').scrollIntoView({block:'nearest'})},remind:()=>remindForm(S.entries.find(x=>x.id===d.id)),feed:()=>feedMode(),newIdea:()=>ideaForm(),copyIdeas:()=>copyIdeas(),ideaSt:()=>ideaState(S.ideas.find(x=>x.id===d.id)),ideaDel:async()=>{if(!await askDel('Podnet: '+(S.ideas.find(x=>x.id===d.id)||{text:''}).text.slice(0,120)))return;try{S.ideas=await call('ideadel',{id:d.id})}catch(e){toast(msgOf(e))}drawIdeas()},buy:()=>shopDo('buy',d.id),equip:()=>shopDo('equip',d.id),photo:()=>photoForm(h),sample:()=>{const s=sample();S.hid=s.id;save('horse',s);render()},newProd:()=>prodForm(),ownFeed:()=>prodForm(null,h),goal:()=>goalForm(h,d.id),profile:()=>profile(),editProd:()=>prodForm(d.id),newEntry:()=>entryForm(),editEntry:()=>entryForm(S.entries.find(x=>x.id===d.id)),delRow:async()=>{const r=h.ration[+d.i],p=prod(r.pid,h);if(!await askDel((p?p.name:'Krmivo')+' z dávky',''))return;h.ration=h.ration.filter(x=>x!==r);save('horse',h);render()}})[d.act]();
 });
 app.addEventListener('input',e=>{const d=e.target.dataset;if(d.m==null)return;const h=horse(),r=h.ration[d.r],p=prod(r.pid,h),v=num(e.target.value);r.m[d.m]=Math.round((v||0)*(p.unit==='kg'?1000:1)*10)/10;$(`[data-sum="${d.r}"]`).textContent=sum(r,p)});
 app.addEventListener('change',e=>{const h=horse();if(e.target.dataset.m!=null){const s=e.target.value.trim();if(s&&num(s)==null){toast('Zadaj číslo.');e.target.value='';}save('horse',h)}
@@ -1290,14 +1327,14 @@ function people(b){
 }
 function vChat(){
   const G=S.groups.find(g=>g.id===S.gid);
-  app.innerHTML=`${LIVE?'':'<p class="demo">Ukážka. Správy tu nikto iný neuvidí.</p>'}<section class="card chat"><div class="row"><button class="btn mini" data-p="back" aria-label="Späť na zoznam">‹ Späť</button><h2 style="flex:1;overflow-wrap:anywhere">${esc(G.name)}</h2><button class="btn mini" data-p="info">Ľudia</button></div><div class="msgs" role="log" aria-live="polite" tabindex="0"></div><div style="display:grid;gap:10px"><div class="say"><textarea id="txt" maxlength="500" placeholder="Napíš správu…" aria-label="Správa"></textarea><button class="btn main" id="send">Poslať</button></div><div class="btns"><button class="btn mini" id="emo" aria-expanded="false" aria-label="Smajlíky">😀</button><button class="btn mini" id="dict">Diktovať</button><button class="btn mini" id="rec">Hlasovka</button><input type="file" id="afile" accept="audio/*" hidden><span class="soft" id="cstat" role="status" style="align-self:center;flex:1 1 140px"></span></div><div class="emos" hidden>${EMO.map(e=>`<button type="button">${e}</button>`).join('')}</div></div></section>`;
+  app.innerHTML=`${LIVE?'':'<p class="demo">Ukážka. Správy tu nikto iný neuvidí.</p>'}<section class="card chat"><div class="row"><button class="btn mini" data-p="back" aria-label="Späť na zoznam">‹ Späť</button><h2 style="flex:1;overflow-wrap:anywhere">${esc(G.name)}</h2><button class="btn mini" data-p="info">Ľudia</button></div><div class="msgs" role="log" aria-live="polite" tabindex="0"></div><div style="display:grid;gap:10px"><div class="say"><textarea id="txt" maxlength="500" placeholder="Napíš správu…" aria-label="Správa"></textarea><button class="btn main" id="send">Poslať</button></div><div class="btns"><button class="btn mini" id="emo" aria-expanded="false" aria-label="Smajlíky">😀</button><button class="btn mini" id="rec">🎤 Hlasovka</button><button class="btn mini" id="recx" hidden>Zrušiť</button><input type="file" id="afile" accept="audio/*" hidden><span class="soft" id="cstat" role="status" style="align-self:center;flex:1 1 140px"></span></div><div class="emos" hidden>${EMO.map(e=>`<button type="button">${e}</button>`).join('')}</div></div></section>`;
   $('#emo').onclick=e=>{const p=$('.emos');p.hidden=!p.hidden;e.currentTarget.setAttribute('aria-expanded',!p.hidden)};
   $('.emos').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=$('#txt'),a=t.selectionStart??t.value.length,z=t.selectionEnd??a,v=(t.value.slice(0,a)+b.textContent+t.value.slice(z));if([...v].length>500)return;t.value=S.draft=v;const p=a+b.textContent.length;t.setSelectionRange(p,p)};
   drawMsgs(true);seen();
   const t=$('#txt');t.value=S.draft||'';t.oninput=()=>S.draft=t.value;
   t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('#send').click()}};
   $('#send').onclick=()=>say({text:t.value.trim()});
-  $('#dict').onclick=dictate;$('#rec').onclick=record;
+  $('#rec').onclick=record;$('#recx').onclick=()=>recEnd(false,'Hlasovka je zrušená.');
   $('#afile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)sendVoice(f)};
   $('.msgs').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
     if(b.dataset.play){b.disabled=true;b.textContent='Načítavam…';try{const m=S.msgs.find(x=>x.id===b.dataset.play);if(!m.url)m.url=URL.createObjectURL(wav(m.voice||(await call('voice',{id:m.id})).voice));const a=document.createElement('audio');a.controls=true;a.src=m.url;b.replaceWith(a);a.play().catch(()=>{})}catch(x){b.disabled=false;b.textContent='Skúsiť znova';toast(msgOf(x))}}
@@ -1431,35 +1468,41 @@ function push(m,g){
     catch(e){delete m._w;m._f=msgOf(e)}
     if(!S.user)return;if(g===S.gid){S.msgs=S.box[g]||[];if(S.tab==='chat'){drawMsgs();seen()}}snapNow()});
 }
-/* mikrofón: Google ho v aplikáciách Apps Script môže blokovať. Vtedy sa použije nahrávač v telefóne a diktovanie klávesnice. */
+/* mikrofón: Google ho v aplikáciách Apps Script môže blokovať. Vtedy sa použije nahrávač v telefóne. */
 const micOK=()=>{if(mem.micBlocked)return false;const p=document.permissionsPolicy||document.featurePolicy;try{return p&&p.allowsFeature?p.allowsFeature('microphone'):!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)}catch(e){return true}};
-let sr=null;
-function kbd(){$('#txt').focus();stat('Ťukni na mikrofón 🎤 na klávesnici telefónu a hovor, text sa napíše sám.')}
-function dictate(){
-  if(sr){sr.stop();return}
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R||!micOK())return kbd();
-  const t=$('#txt'),base=t.value?t.value.trim()+' ':'';let live=false;
-  sr=new R();sr.lang='sk-SK';sr.interimResults=true;
-  sr.onstart=()=>{live=true;$('#dict').textContent='Zastaviť';stat('<span class="rec">Počúvam…</span>')};
-  sr.onresult=e=>{t.value=S.draft=(base+[...e.results].map(r=>r[0].transcript).join('')).slice(0,500)};
-  sr.onerror=e=>{if(/not-allowed|service|audio-capture/.test(e.error)){mem.micBlocked=1;live=null}};
-  sr.onend=()=>{sr=null;const b=$('#dict');if(!b)return;b.textContent='Diktovať';live===null?kbd():stat()};
-  try{sr.start()}catch(e){sr=null;kbd()}
-}
 let mr=null;
 function pickAudio(){const f=$('#afile'),andr=/Android/i.test(navigator.userAgent);if(andr)f.setAttribute('capture','');stat(andr?'Nahraj zvuk v nahrávači telefónu a potvrď ho.':'Vyber nahrávku. Na iPhone ju nahraj v Diktafóne a ulož do Súborov.');f.click()}
-async function record(){
-  if(mr){mr.stop();return}
-  if(!micOK()||!window.MediaRecorder)return pickAudio();
-  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){mem.micBlocked=1;stat('Mikrofón je tu zablokovaný. Ťukni na Hlasovka ešte raz a použije sa nahrávač telefónu.');return}
-  const C=[],t0=Date.now();let bad=false;mr=new MediaRecorder(st);mr.ondataavailable=e=>C.push(e.data);
-  const tm=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);if(!$('#rec')){bad=true;mr&&mr.stop();return}stat(`<span class="rec">● Nahrávam ${s} s</span> (najviac 30 s)`);if(s>=30&&mr)mr.stop()},250);
-  mr.onstop=()=>{clearInterval(tm);st.getTracks().forEach(x=>x.stop());const ty=mr.mimeType;mr=null;const b=$('#rec');if(b)b.textContent='Hlasovka';if(!bad)sendVoice(new Blob(C,{type:ty}))};
-  mr.start();$('#rec').textContent='Zastaviť a poslať';
+/* Mikrofón smie bežať len počas hlasovky, ktorú človek vidí: najviac 30 s, v otvorenom chate a s appkou na obrazovke. Inak sa hneď vypne a nič sa neodošle. */
+let recAsk=false;
+const micOff=st=>{try{st.getTracks().forEach(x=>x.stop())}catch(e){}};
+function recEnd(send,msg){
+  const r=mr;if(!r)return;mr=null;clearInterval(r.tm);clearTimeout(r.to);r.send=send;
+  try{if(r.m.state!=='inactive')r.m.stop()}catch(e){r.send=false}micOff(r.st);
+  const b=$('#rec'),x=$('#recx');if(b)b.textContent='🎤 Hlasovka';if(x)x.hidden=true;if($('#rec'))stat(msg||'');else if(msg)toast(msg);
 }
+async function record(){
+  if(mr)return recEnd(true);if(recAsk)return;
+  if(!micOK()||!window.MediaRecorder)return pickAudio();
+  const g=S.gid,here=()=>S.user&&S.tab==='chat'&&S.gid===g&&$('#rec')&&!dlg.open&&!document.hidden;let st;recAsk=true;
+  try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){mem.micBlocked=1;if($('#rec'))stat('Mikrofón je tu zablokovaný. Ťukni na Hlasovka ešte raz a použije sa nahrávač telefónu.');return}
+  finally{recAsk=false}
+  if(!here())return micOff(st);
+  const C=[],t0=Date.now();let r;
+  try{const m=new MediaRecorder(st);r={m,st,send:false};m.ondataavailable=e=>C.push(e.data);m.onerror=()=>recEnd(false,'Nahrávanie sa nepodarilo.');
+    m.onstop=()=>{micOff(st);if(mr===r)recEnd(false,'Nahrávanie prerušil telefón. Skús to znova.');else if(r.send)sendVoice(new Blob(C,{type:m.mimeType}),g)};
+    st.getTracks().forEach(t=>t.onended=()=>{if(mr===r)recEnd(false,'Nahrávanie prerušil telefón. Skús to znova.')});
+    m.start();mr=r}
+  catch(e){micOff(st);stat('Nahrávanie sa nepodarilo. Skús to znova.');return}
+  const tick=()=>{if(mr!==r)return;if(!here())return recEnd(false,'Nahrávanie sa zrušilo, nič sa neodoslalo.');const n=Math.floor((Date.now()-t0)/1000);if(n>=30)return recEnd(true);$('#rec').textContent='⏹ Zastaviť a poslať';$('#recx').hidden=false;stat(`<span class="rec">● Nahrávam ${n} s</span> (najviac 30 s)`)};
+  r.tm=setInterval(tick,250);r.to=setTimeout(()=>{if(mr===r)recEnd(true)},30500);tick();
+}
+/* odchod z appky, zamknutie telefónu alebo zavretie stránky vypne mikrofón hneď */
+document.addEventListener('visibilitychange',()=>{if(document.hidden)recEnd(false,'Nahrávanie sa zrušilo, nič sa neodoslalo.')});
+addEventListener('pagehide',()=>recEnd(false));
 /* zvuk sa zmenší na mono 12 kHz ADPCM, takže sa zmestí do tabuľky a prehrá sa na Androide aj iPhone */
 const RATE=12000;
-async function sendVoice(blob){
+async function sendVoice(blob,kam=S.gid){
   stat('Spracúvam zvuk…');
   try{
     const A=window.OfflineAudioContext||window.webkitOfflineAudioContext,ab=await blob.arrayBuffer(),b=await new Promise((ok,no)=>{const p=new A(1,1,44100).decodeAudioData(ab,ok,no);if(p&&p.catch)p.catch(no)});
@@ -1468,6 +1511,7 @@ async function sendVoice(blob){
     if(n<RATE*.4)return stat('Nahrávka je príliš krátka.');
     for(const v of x)max=Math.max(max,Math.abs(v));const g=Math.min(8,.9/max);
     if(b.duration>30.5)toast('Hlasovka sa skrátila na 30 sekúnd.');
+    if(S.gid!==kam||S.tab!=='chat')return toast('Hlasovka sa neodoslala, lebo si odišiel z chatu.');
     await say({voice:adpcm(x.map(v=>v*g)),dur:Math.max(1,Math.round(n/RATE))});
   }catch(e){stat('<span class="err">Tento zvuk sa nedá spracovať. Skús formát M4A, MP3 alebo WAV.</span>')}
 }
@@ -1710,6 +1754,7 @@ async function demoApi(a,d){
   if(a==='zakladnove')return{base:{...S.base,[d.id]:zk(S.demoO.find(x=>x.id===d.id).d)}};
   if(a==='zaklad')return{base:{...S.base,[d.item.id]:zk(d.item)}};
   if(a==='zakladzmaz'){const b={...S.base};if(BASE.some(x=>x.id===d.id))delete b[d.id];else if(b[d.id])b[d.id]={...b[d.id],off:1};return{base:b}}
+  if(a==='zakladskry'){const b={...S.base},x={...(b[d.id]||{cist:1})};if(d.off)x.off=1;else delete x.off;if(x.cist&&!x.off)delete b[d.id];else b[d.id]=x;return{base:b}}
   if(a==='zakladod'){const L=d.uid&&d.uid!=='me'?[]:S.products.filter(p=>p.base);if(!d.ids)return{name:'Ty',list:L.map(p=>({id:p.base,name:p.name,d:zk(p)}))};const b={...S.base};for(const p of L)if(d.ids.includes(p.base))b[p.base]=zk(p);return{base:b}}
   if(a==='offers')return{base:{seno:{n:14,u:9},ovos:{n:8,u:6},otruby:{n:5,u:4},mrkva:{n:11,u:8}},list:S.demoO||(S.demoO=[{id:'p_ukazka0001',d:{name:'Mash s ľanom (ukážka)',kind:'grain',unit:'g',dm:88,starch:210,sugar:60,v:{cp:120,ca:9,p:5,mg:3,zn:140,cu:35},x:[['Biotín','mg',4]],zdroj:'etiketa'},st:'ok',why:'',at:'2026-12-20',n:6,u:4,up:7,dn:1,my:0,mine:false,by:'Zuzka (ukážka)'},{id:'p_ukazka0002',d:{name:'Zázračné granule (ukážka)',kind:'supp',unit:'g',dm:90,starch:null,sugar:null,v:{ca:900,zn:90000,cu:5},x:[],zdroj:'odhad'},st:'ok',why:'',at:'2026-12-27',n:1,u:1,up:0,dn:3,my:0,mine:false,by:'Kováč Peter (ukážka)'}])};
   if(a==='offer')return{...S.offers,[d.id]:d.on?{st:'ok',why:''}:undefined};if(a==='rate'){const o=S.demoO.find(x=>x.id===d.id),v=d.vote;return{up:o.up-(o.my===1)+(v===1),dn:o.dn-(o.my===-1)+(v===-1),my:v}}if(a==='offerstate')return{};
@@ -1717,7 +1762,7 @@ async function demoApi(a,d){
   if(a==='share')return{shares:d.list,log:log(d.horse,{t:'share',n:d.list.length})};
   if(a==='say'){const m={id:uid('m'),uid:'me',text:d.text||'',dur:d.voice?d.dur:0,at:Date.now()};if(d.voice)m.voice=d.voice;S.demoMsgs[d.g].push(m);return m}
   if(a==='unsay'){S.demoMsgs[S.gid]=S.demoMsgs[S.gid].filter(m=>m.id!==d.id);return{}}
-  if(a==='people')return S.users.map(u=>({uid:u.uid,name:u.name,email:'ukazka@example.com',role:u.uid==='me'?'spravca':u.uid==='u2'?'host':'clen'}));
+  if(['people','role','hist'].includes(a)){const R=S.demoL=S.demoL||{};if(a==='role')R[d.uid]={...R[d.uid],role:d.role==='krm'?'clen':d.role,krm:d.role==='krm'};if(a==='hist')R[d.uid]={...R[d.uid],hist:!!d.on};return S.users.map(u=>({uid:u.uid,name:u.name,email:'ukazka@example.com',role:u.uid==='me'?'spravca':u.uid==='u2'?'host':'clen',...R[u.uid]}))}
   if(a==='resetpin')return{pin:'000000',name:'(ukážka)'};
   if(a==='score'){const p=cp(),w=Math.max(0,Math.min(d.carrots/2,60-p.game));p.cr+=w;p.game+=w;p.best=Math.max(p.best,d.score);return{player:p,won:w,top:Object.fromEntries(['week','all'].map(k=>[k,[...S.top[k].filter(t=>t.uid!=='me'),{uid:'me',best:p.best}].sort((x,y)=>y.best-x.best)]))}}
   if(a==='buy'){const p=cp(),c=SHOP[d.item][0];if(p.cr<c)throw new Error(`Chýba ti ešte ${c-p.cr} kreditov.`);p.cr-=c;p.own.push(d.item);return{player:p}}
